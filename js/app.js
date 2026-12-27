@@ -228,6 +228,7 @@ function renderHome() {
 
 /* ---------- جدول الأسبوع ---------- */
 function renderWeekSchedule() {
+  if (!$('weekSchedule')) return;
   const withDays = db.locations.filter(l => Array.isArray(l.days) && l.days.length);
   if (!withDays.length) {
     $('weekSchedule').innerHTML = emptyBox('🗓️', 'حدد أيام ووقت التدريب لكل مكان (من تعديل المكان) وهنا بيتجمع جدول أسبوعك.');
@@ -253,6 +254,7 @@ function renderWeekSchedule() {
 
 /* ---------- تدريبات النهارده ---------- */
 function renderTodayTrainings() {
+  if (!$('todayTrainings')) return;
   const box = $('todayTrainings');
   const today = dayNameAr(todayStr());
   const locs = db.locations.filter(l => Array.isArray(l.days) && l.days.includes(today));
@@ -282,6 +284,7 @@ function renderTodayTrainings() {
 /* ---------- تذكير النسخة الاحتياطية ---------- */
 function renderBackupRemind() {
   const el = $('backupRemind');
+  if (!el) return;
   const last = localStorage.getItem('capitano_last_backup');
   const dismissed = localStorage.getItem('capitano_backup_dismissed');
   const days = last ? daysBetween(last, todayStr()) : null;
@@ -646,7 +649,7 @@ function openDetail(pid) {
   openModal('detailModal');
 }
 
-$('weightForm').addEventListener('submit', e => {
+if ($('weightForm')) $('weightForm').addEventListener('submit', e => {
   e.preventDefault();
   const p = playerById($('wPid').value);
   if (!p) return;
@@ -663,7 +666,7 @@ $('weightForm').addEventListener('submit', e => {
   toast('اتسجل الوزن ⚖️');
 });
 
-$('beltForm').addEventListener('submit', e => {
+if ($('beltForm')) $('beltForm').addEventListener('submit', e => {
   e.preventDefault();
   const p = playerById($('bPid').value);
   if (!p) return;
@@ -755,7 +758,7 @@ function openPayModal(sid) {
   openModal('payModal');
 }
 
-$('payForm').addEventListener('submit', e => {
+if ($('payForm')) $('payForm').addEventListener('submit', e => {
   e.preventDefault();
   const s = db.subs.find(x => x.id === $('paySubId').value);
   if (!s) return;
@@ -1114,7 +1117,7 @@ function openExpModal() {
   openModal('expModal');
 }
 
-$('expForm').addEventListener('submit', e => {
+if ($('expForm')) $('expForm').addEventListener('submit', e => {
   e.preventDefault();
   const amount = +$('eAmount').value;
   const label = $('eLabel').value.trim();
@@ -1233,9 +1236,8 @@ function renderReports() {
       }).join('') : emptyBox('🏆', 'لسه مفيش حضور مسجل في الشهر ده.')}
   `;
 
-  $('expAddBtn').addEventListener('click', openExpModal);
-  body.querySelectorAll('[data-delexp]').forEach(b => b.addEventListener('click', () => {
-    askConfirm('حذف المصروف', 'متأكد من حذف المصروف ده؟', () => {
+  if ($('expAddBtn')) $('expAddBtn').addEventListener('click', openExpModal);
+  body.querySelectorAll('[data-delexp]').forEach(b => b.addEventListener('click', () => {    askConfirm('حذف المصروف', 'متأكد من حذف المصروف ده؟', () => {
       db.expenses = db.expenses.filter(x => x.id !== b.dataset.delexp);
       saveDB();
       renderReports(); renderHome();
@@ -1354,9 +1356,9 @@ function openWaModal(filter) {
   openModal('waModal');
 }
 
-$('waTemplate').addEventListener('input', waRenderList);
-$('waBulkBtn').addEventListener('click', () => openWaModal('soon'));
-$('waBulkBtn2').addEventListener('click', () => openWaModal('soon'));
+if ($('waTemplate')) $('waTemplate').addEventListener('input', waRenderList);
+if ($('waBulkBtn')) $('waBulkBtn').addEventListener('click', () => openWaModal('soon'));
+if ($('waBulkBtn2')) $('waBulkBtn2').addEventListener('click', () => openWaModal('soon'));
 
 function copyText(t) {
   const done = () => toast('اتنسخت الرسالة 📋');
@@ -1504,8 +1506,10 @@ function init() {
   $('reportMonth').value = monthStr();
   $('attDate').value = todayStr();
   cleanupLegacyCloud();
-  initAuthUI();
-  applyGate();
+  if ($('setupBtn') && $('loginGate')) {
+    initAuthUI();
+    applyGate();
+  }
   renderAll();
   switchTab('home');
 }
@@ -1686,8 +1690,8 @@ function initAuthUI() {
   $('lockNowBtn').addEventListener('click', lockNow);
   $('changePinBtn').addEventListener('click', doChangePin);
   // تذكير النسخة الاحتياطية
-  $('backupNowBtn').addEventListener('click', exportData);
-  $('backupDismissBtn').addEventListener('click', () => {
+  if ($('backupNowBtn')) $('backupNowBtn').addEventListener('click', exportData);
+  if ($('backupDismissBtn')) $('backupDismissBtn').addEventListener('click', () => {
     localStorage.setItem('capitano_backup_dismissed', todayStr());
     $('backupRemind').style.display = 'none';
   });
