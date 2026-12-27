@@ -199,9 +199,9 @@ h3 { font-size: 1.02rem; font-weight: 800; }
 }
 .bottom-nav button {
   flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
-  color: var(--muted); font-size: .66rem; font-weight: 700; min-width: 0;
+  color: var(--muted); font-size: .62rem; font-weight: 700; min-width: 0;
 }
-.bottom-nav button svg { width: 21px; height: 21px; }
+.bottom-nav button svg { width: 20px; height: 20px; }
 .bottom-nav button.active { color: var(--accent); }
 
 /* ===== المودالات ===== */

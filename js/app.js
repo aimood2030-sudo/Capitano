@@ -146,7 +146,7 @@ function switchTab(name) {
   document.querySelectorAll('.tab').forEach(s => s.classList.remove('active'));
   $('tab-' + name).classList.add('active');
   document.querySelectorAll('.bottom-nav button').forEach(b => b.classList.toggle('active', b.dataset.tab === name));
-  $('fab').style.display = name === 'reports' ? 'none' : 'flex';
+  $('fab').style.display = (name === 'reports' || name === 'settings') ? 'none' : 'flex';
   if (TAB_RENDER[name]) TAB_RENDER[name]();
   window.scrollTo({ top: 0 });
 }

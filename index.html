@@ -62,40 +62,7 @@
     </div>
     <div id="soonList"></div>
 
-    <h2 class="section-title">الأمان</h2>
-    <div class="card sec-card">
-      <div class="row between" style="margin-bottom:10px">
-        <p style="font-weight:700">التطبيق محمي برمز دخول 🔒</p>
-        <button class="btn btn-ghost btn-sm" id="lockNowBtn">قفل دلوقتي</button>
-      </div>
-      <label>الرمز الحالي
-        <input type="password" id="curPin" autocomplete="current-password">
-      </label>
-      <div class="form-row">
-        <label>الرمز الجديد
-          <input type="password" id="newPinC" autocomplete="new-password">
-        </label>
-        <label>كرر الجديد
-          <input type="password" id="newPinC2" autocomplete="new-password">
-        </label>
-      </div>
-      <button class="btn btn-ghost btn-block" id="changePinBtn">تغيير رمز الدخول</button>
-    </div>
-
-    <h2 class="section-title">نسخة ملف احتياطية</h2>
-    <div class="card backup-card">
-      <p class="muted">بياناتك محفوظة على تليفونك. نزّل نسخة احتياطية من وقت للتاني عشان متضيعش.</p>
-      <div class="btn-row">
-        <button class="btn btn-ghost" id="exportBtn">⬇️ تصدير البيانات</button>
-        <label class="btn btn-ghost" for="importFile">⬆️ استيراد البيانات</label>
-        <input type="file" id="importFile" accept="application/json" hidden>
-      </div>
-      <div class="btn-row">
-        <button class="btn btn-ghost" id="sampleBtn">بيانات تجريبية</button>
-        <button class="btn btn-danger-ghost" id="wipeBtn">مسح كل البيانات</button>
-      </div>
-    </div>
-  </section>
+    </section>
 
   <!-- ===== اللعيبة ===== -->
   <section id="tab-players" class="tab">
@@ -145,6 +112,55 @@
     <div id="reportsBody"></div>
   </section>
 
+
+  <!-- ===== الإعدادات ===== -->
+  <section id="tab-settings" class="tab">
+<h2 class="section-title">الأمان</h2>
+    <div class="card sec-card">
+      <div class="row between" style="margin-bottom:10px">
+        <p style="font-weight:700">التطبيق محمي برمز دخول 🔒</p>
+        <button class="btn btn-ghost btn-sm" id="lockNowBtn">قفل دلوقتي</button>
+      </div>
+      <label>الرمز الحالي
+        <input type="password" id="curPin" autocomplete="current-password">
+      </label>
+      <div class="form-row">
+        <label>الرمز الجديد
+          <input type="password" id="newPinC" autocomplete="new-password">
+        </label>
+        <label>كرر الجديد
+          <input type="password" id="newPinC2" autocomplete="new-password">
+        </label>
+      </div>
+      <button class="btn btn-ghost btn-block" id="changePinBtn">تغيير رمز الدخول</button>
+    </div>
+
+    <h2 class="section-title">نسخة ملف احتياطية</h2>
+    <div class="card backup-card">
+      <p class="muted">بياناتك محفوظة على تليفونك. نزّل نسخة احتياطية من وقت للتاني عشان متضيعش.</p>
+      <div class="btn-row">
+        <button class="btn btn-ghost" id="exportBtn">⬇️ تصدير البيانات</button>
+        <label class="btn btn-ghost" for="importFile">⬆️ استيراد البيانات</label>
+        <input type="file" id="importFile" accept="application/json" hidden>
+      </div>
+      </div>
+
+    <h2 class="section-title">أدوات البيانات</h2>
+    <div class="card backup-card">
+      <p class="muted">البيانات التجريبية بتساعدك تجرب السيستم، والمسح الشامل نهائي ومش بيرجع تاني.</p>
+      <div class="btn-row">
+        <button class="btn btn-ghost" id="sampleBtn">بيانات تجريبية</button>
+        <button class="btn btn-danger-ghost" id="wipeBtn">مسح كل البيانات</button>
+      </div>
+    </div>
+
+    <h2 class="section-title">عن التطبيق</h2>
+    <div class="card backup-card">
+      <p class="muted small">🥊 <b>Capitano</b> — إدارة لعيبة الكيك بوكسينج • الإصدار 1.0</p>
+      <p class="muted small">كل بياناتك محفوظة على الجهاز ده من غير سيرفر. خد نسخة احتياطية بشكل منتظم وخلّيها في مكان آمن.</p>
+    </div>
+  </section>
+
 </main>
 
 <!-- زر الإضافة -->
@@ -175,6 +191,10 @@
   <button data-tab="reports">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><path d="M7 15v3M12 10v8M17 6v12"/></svg>
     <span>التقارير</span>
+  </button>
+  <button data-tab="settings">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+    <span>الإعدادات</span>
   </button>
 </nav>
 
