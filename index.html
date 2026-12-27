@@ -28,7 +28,10 @@
       <p>إدارة لعيبة الكيك بوكسينج</p>
     </div>
   </div>
-  <div class="today" id="todayLabel"></div>
+  <div class="row" style="gap:8px">
+      <div class="today" id="todayLabel"></div>
+      <button class="icon-btn" id="lockBtn" aria-label="قفل التطبيق">🔒</button>
+    </div>
 </header>
 
 <main id="app">
@@ -46,39 +49,24 @@
     </div>
     <div id="soonList"></div>
 
-    <h2 class="section-title">النسخة السحابية</h2>
-    <div class="card backup-card" id="cloudStale" style="display:none;border-color:var(--orange)">
-      <p class="small" style="color:var(--orange);font-weight:700">☁️ النسخة اللي على السحابة أحدث من بيانات الجهاز ده</p>
-      <div class="btn-row"><button class="btn btn-ghost btn-sm" id="cloudStaleBtn">⬇️ استرجاع من السحابة</button></div>
-    </div>
-    <div class="card backup-card">
-      <div id="cloudFormDiv">
-        <p class="muted">بياناتك بتتشفّر برمز حماية بتحدده انت، وبتترفع للسحابة تلقائي مع كل تعديل. تفتحها على أي تليفون تاني برقم المزامنة + رمز الحماية.</p>
-        <label>رمز الحماية (4 حروف على الأقل)
-          <input type="password" id="cloudPass" placeholder="مثلاً: كابتن2026">
-        </label>
-        <label>رقم المزامنة (لو عندك نسخة قبل كده)
-          <input type="text" id="cloudCode" placeholder="سيبه فاضي عشان تعمل نسخة جديدة" dir="ltr" style="text-align:right">
-        </label>
-        <div class="btn-row">
-          <button class="btn btn-primary" id="cloudCreateBtn">☁️ إنشاء نسخة جديدة</button>
-          <button class="btn btn-ghost" id="cloudLinkBtn">🔗 ربط الجهاز ده</button>
-        </div>
+    <h2 class="section-title">الأمان</h2>
+    <div class="card sec-card">
+      <div class="row between" style="margin-bottom:10px">
+        <p style="font-weight:700">التطبيق محمي برمز دخول 🔒</p>
+        <button class="btn btn-ghost btn-sm" id="lockNowBtn">قفل دلوقتي</button>
       </div>
-      <div id="cloudLinkedDiv" style="display:none">
-        <div class="row between">
-          <p>المزامنة <b style="color:var(--green)">مفعّلة ✅</b></p>
-          <button class="icon-btn" id="cloudCopyCode" aria-label="نسخ رقم المزامنة">📋</button>
-        </div>
-        <p class="muted small">رقم المزامنة: <b dir="ltr" id="cloudCodeShow"></b> — احفظه عشان تفتح بياناتك على أي تليفون.</p>
-        <p class="muted small" id="cloudLastSync"></p>
-        <div class="btn-row">
-          <button class="btn btn-ghost" id="cloudPushBtn">⬆️ رفع نسخة دلوقتي</button>
-          <button class="btn btn-ghost" id="cloudPullBtn">⬇️ استرجاع من السحابة</button>
-          <button class="btn btn-danger-ghost" id="cloudUnlinkBtn">فصل</button>
-        </div>
-        <p class="muted small">الرفع بيحصل تلقائي بعد كل تعديل. لو معدّيتش من 30 يوم من غير مزامنة ممكن النسخة تتشال من السحابة — نزّل نسخة ملف كل فترة كمان للتأمين.</p>
+      <label>الرمز الحالي
+        <input type="password" id="curPin" autocomplete="current-password">
+      </label>
+      <div class="form-row">
+        <label>الرمز الجديد
+          <input type="password" id="newPinC" autocomplete="new-password">
+        </label>
+        <label>كرر الجديد
+          <input type="password" id="newPinC2" autocomplete="new-password">
+        </label>
       </div>
+      <button class="btn btn-ghost btn-block" id="changePinBtn">تغيير رمز الدخول</button>
     </div>
 
     <h2 class="section-title">نسخة ملف احتياطية</h2>
@@ -344,6 +332,52 @@
       <button class="btn btn-danger" id="confirmYes">تأكيد</button>
       <button class="btn btn-ghost" data-close="confirmModal">إلغاء</button>
     </div>
+  </div>
+</div>
+
+<!-- ===== شاشة الدخول ===== -->
+<div id="loginGate">
+  <div class="login-box" id="loginBox">
+    <img src="icons/icon.png" class="login-logo" alt="Capitano">
+    <h1>Capitano</h1>
+    <p class="login-sub">إدارة لعيبة الكيك بوكسينج</p>
+
+    <div id="loginSetup" style="display:none">
+      <p class="login-sub">اعمل رمز دخول عشان محدش يفتح التطبيق غيرك</p>
+      <label>رمز الدخول
+        <input type="password" id="newPin" autocomplete="new-password">
+      </label>
+      <label>كرر الرمز
+        <input type="password" id="newPin2" autocomplete="new-password">
+      </label>
+      <label>تلميح يساعدك تفتكره (بيظهر لو نسيت)
+        <input type="text" id="pinHint" placeholder="مثلاً: رقم تليفون بيتك؟">
+      </label>
+      <label class="check-row">
+        <input type="checkbox" id="keepLogin" checked>
+        <span>افضلني مسجل على الجهاز ده</span>
+      </label>
+      <button class="btn btn-primary btn-block" id="setupBtn">تفعيل رمز الدخول</button>
+    </div>
+
+    <div id="loginUnlock" style="display:none">
+      <label>رمز الدخول
+        <input type="password" id="pinInput" autocomplete="current-password">
+      </label>
+      <p class="muted small" id="hintShow"></p>
+      <label class="check-row">
+        <input type="checkbox" id="keepLogin2" checked>
+        <span>افضلني مسجل على الجهاز ده</span>
+      </label>
+      <button class="btn btn-primary btn-block" id="unlockBtn">دخول</button>
+      <button class="btn-link" id="forgotBtn">نسيت الرمز؟</button>
+      <div id="forgotArea" style="display:none">
+        <p class="small" style="color:var(--orange);margin:10px 0">⚠️ إعادة التعيين بتمسح كل البيانات (لعيبة، اشتراكات، حضور). نزّل نسخة احتياطية الأول لو متاحة.</p>
+        <button class="btn btn-danger btn-block" id="resetBtn">مسح كل البيانات وإعادة التعيين</button>
+      </div>
+    </div>
+
+    <p id="loginError" class="login-error"></p>
   </div>
 </div>
 
