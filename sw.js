@@ -1,5 +1,5 @@
 /* Capitano — Service Worker للعمل بدون إنترنت */
-const CACHE = 'capitano-v6';
+const CACHE = 'capitano-v7';
 const ASSETS = [
   './',
   'index.html',
@@ -25,6 +25,21 @@ self.addEventListener('activate', (e) => {
 
 self.addEventListener('fetch', (e) => {
   if (e.request.method !== 'GET') return;
+  // صفحة التطبيق: نت أولاً عشان التحديثات توصل فوراً، والكاش احتياطي للأوف لاين
+  if (e.request.mode === 'navigate') {
+    e.respondWith(
+      fetch(e.request)
+        .then((res) => {
+          caches.open(CACHE).then((c) => {
+            c.put('./', res.clone());
+            c.put('index.html', res.clone());
+          }).catch(() => {});
+          return res;
+        })
+        .catch(() => caches.match('index.html'))
+    );
+    return;
+  }
   e.respondWith(
     caches.match(e.request).then((cached) => {
       if (cached) return cached;
