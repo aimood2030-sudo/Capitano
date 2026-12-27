@@ -416,6 +416,23 @@ h3 { font-size: 1.02rem; font-weight: 800; }
   .stat-card .num { color: #111 !important; -webkit-text-fill-color: #111; }
 }
 
+/* ===== البريفينج الذكي ===== */
+.brief-box { padding: 6px 14px; }
+.brief-row { display: flex; align-items: center; gap: 10px; padding: 10px 0; border-bottom: 1px solid rgba(255,255,255,.07); }
+.brief-row:last-child { border-bottom: none; }
+.b-ic { font-size: 1.15rem; }
+.b-txt { flex: 1; font-size: .86rem; font-weight: 700; min-width: 0; }
+
+/* ===== شارات الحضور الذكية ===== */
+.att-badge {
+  display: inline-block; border: none; border-radius: 999px; padding: 3px 10px;
+  font-size: .68rem; font-weight: 800; white-space: nowrap; margin-top: 4px;
+}
+.att-badge.red { background: rgba(255,71,87,.16); color: #ff4757; }
+.att-badge.orange { background: rgba(255,159,67,.16); color: var(--orange); }
+.att-badge.yellow { background: rgba(241,196,15,.16); color: #f1c40f; }
+button.att-badge { cursor: pointer; }
+
 /* ===== حالات فارغة ===== */
 .empty {
   text-align: center; padding: 40px 20px;

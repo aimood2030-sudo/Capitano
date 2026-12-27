@@ -80,7 +80,13 @@ function locPriceFor(locId, cat) {
 }
 
 function playerSubs(pid) { return db.subs.filter(s => s.playerId === pid).sort((a, b) => b.start.localeCompare(a.start)); }
-function activeSubOf(pid) { const ss = playerSubs(pid).filter(s => daysBetween(todayStr(), s.end) >= 0); return ss[0] || null; }
+function activeSubOf(pid) {
+  const ss = playerSubs(pid).filter(s => daysBetween(todayStr(), s.end) >= 0);
+  // الأذكى: أطول تغطية، ولو النهاية متساوية — الأكبر مديونية (الأأمن للتحصيل)
+  return ss.length ? ss.reduce((a, b) =>
+    (b.end > a.end || (b.end === a.end && subRemaining(b) > subRemaining(a))) ? b : a
+  ) : null;
+}
 
 function subStatus(s) {
   const d = daysBetween(todayStr(), s.end);
@@ -156,9 +162,42 @@ let playerSearchQ = '';
 let playerLocFilter = 'all';
 let subFilter = 'all';
 
+/* ---------- البريفينج الذكي: مهامك النهارده ---------- */
+function renderBriefing() {
+  const el = $('briefCard');
+  if (!el) return;
+  const today = todayStr();
+  const rows = [];
+  const trainings = db.locations.filter(l => Array.isArray(l.days) && l.days.includes(dayNameAr(today)));
+  if (trainings.length) rows.push({ icon: '🥊', txt: 'النهارده تدريب: ' + trainings.map(l => esc(l.name)).join('، '), act: 'att', btn: 'يلا حضور' });
+  const expired = db.subs.filter(s => daysBetween(today, s.end) < 0).length;
+  if (expired) rows.push({ icon: '🔄', txt: expired + ' اشتراك خلص ومحتاج تجديد', act: 'expired', btn: 'شوفهم' });
+  const soon3 = db.subs.filter(s => { const d = daysBetween(today, s.end); return d >= 0 && d <= 3; }).length;
+  if (soon3) rows.push({ icon: '⏳', txt: soon3 + ' اشتراك بينتهي خلال 3 أيام', act: 'soon', btn: 'ذكّرهم' });
+  // ذكاء: متأخرات آخر اشتراك لكل لاعب
+  let debt = 0, debtors = 0;
+  db.players.forEach(p => {
+    const s = activeSubOf(p.id) || playerSubs(p.id)[0];
+    if (s && subRemaining(s) > 0) { debt += subRemaining(s); debtors++; }
+  });
+  if (debtors) rows.push({ icon: '💵', txt: 'متأخرات ' + debt.toLocaleString('en') + ' ج على ' + debtors + ' لاعب', act: 'debt', btn: 'تحصيل' });
+  el.innerHTML = rows.length
+    ? `<h2 class="section-title">مهامك النهارده</h2><div class="card brief-box">` +
+      rows.map(r => `<div class="brief-row"><span class="b-ic">${r.icon}</span><span class="b-txt">${r.txt}</span><button class="btn btn-ghost btn-sm" data-brief="${r.act}">${r.btn}</button></div>`).join('') +
+      `</div>`
+    : '';
+  el.querySelectorAll('[data-brief]').forEach(b => b.addEventListener('click', () => {
+    if (b.dataset.brief === 'att') { switchTab('att'); return; }
+    switchTab('subs');
+    subFilter = b.dataset.brief;
+    renderSubs();
+  }));
+}
+
 /* ================= الرئيسية ================= */
 function renderHome() {
   renderBackupRemind();
+  renderBriefing();
   const today = todayStr(), m = monthStr();
   const active = db.subs.filter(s => daysBetween(today, s.end) >= 0 && daysBetween(today, s.end) > 7).length;
   const soon = db.subs.filter(s => { const d = daysBetween(today, s.end); return d >= 0 && d <= 7; }).length;
@@ -414,6 +453,16 @@ $('pAge').addEventListener('input', () => {
   updateAutoSubHint();
 });
 ['pCategory', 'pLoc', 'pAutoSub'].forEach(id => $(id).addEventListener('change', updateAutoSubHint));
+// ذكاء: السن بيحدد الفئة لوحده (طفل/كبار) والسعر بيتحدث في التلميح
+$('pAge').addEventListener('input', () => {
+  const a = +$('pAge').value;
+  if (!a) return;
+  const cat = a <= KIDS_MAX_AGE ? 'kids' : 'adults';
+  if ($('pCategory').value !== cat) {
+    $('pCategory').value = cat;
+    updateAutoSubHint();
+  }
+});
 
 function updateAutoSubHint() {
   const isNew = !$('pId').value;
@@ -461,10 +510,11 @@ function savePlayerData() {
     category: $('pCategory').value || 'adults',
     age: $('pAge').value ? +$('pAge').value : '',
     weight: $('pWeight').value ? +$('pWeight').value : '',
-    guardian: $('pGuardian').value.trim(),
+    guardian: normPhone($('pGuardian').value),
     locId: $('pLoc').value,
     notes: $('pNotes').value.trim()
   };
+  data.phone = normPhone(data.phone);
   if (!data.name) { toast('اكتب اسم اللاعب الأول'); return; }
   if (id) {
     Object.assign(playerById(id), data);
@@ -778,6 +828,14 @@ if ($('payForm')) $('payForm').addEventListener('submit', e => {
 let sPriceManual = false;
 $('sPrice').addEventListener('input', () => { sPriceManual = true; });
 
+// ذكاء: آخر باقة اللاعب (عدد الشهور اللي بيشتريها عادة) — بنختار أحدث بداية ولو تعادلت أطول تغطية
+function lastSubMonths(pid) {
+  const ss = playerSubs(pid);
+  if (!ss.length) return null;
+  const best = ss.reduce((a, b) => ((b.start + b.end) > (a.start + a.end) ? b : a));
+  return Math.max(1, Math.min(12, +best.months || 1));
+}
+
 function openSubModal(sid, presetPid) {
   $('subForm').reset();
   sPriceManual = false;
@@ -806,6 +864,8 @@ function openSubModal(sid, presetPid) {
     $('sId').value = '';
     if (presetPid) {
       $('sPlayer').value = presetPid;
+      const lm = lastSubMonths(presetPid);
+      if (lm) $('sMonths').value = lm; // نفس الباقة اللي بيشتريها عادة
       autoPrice();
     }
   }
@@ -827,7 +887,12 @@ function autoPrice() {
         : ' • 📍 ' + locName(p.locId) + ' — مفيش سعر مسجل للفئة دي')
       : ' • من غير مكان — اكتب السعر يدوياً');
 }
-$('sPlayer').addEventListener('change', () => { sPriceManual = false; autoPrice(); });
+$('sPlayer').addEventListener('change', () => {
+  sPriceManual = false;
+  const lm = lastSubMonths($('sPlayer').value);
+  if (lm) $('sMonths').value = lm;
+  autoPrice();
+});
 $('sStart').addEventListener('change', updateEndPreview);
 $('sMonths').addEventListener('change', autoPrice);
 
@@ -917,9 +982,19 @@ function renderAttBody() {
     </div>
     ${players.map(p => {
       const v = rec[p.id] || '';
+      // ذكاء: حالة اشتراك اللاعب تظهر عندك وقت الحضور
+      const sub = activeSubOf(p.id) || playerSubs(p.id)[0] || null;
+      let smart = '';
+      if (sub) {
+        const rem = subRemaining(sub);
+        const st = subStatus(sub);
+        if (st.key === 'expired') smart = `<button class="att-badge red" data-smartsub="${p.id}">اشتراك منتهي • جدّد</button>`;
+        else if (rem > 0) smart = `<button class="att-badge orange" data-smartsub="${p.id}">متبقي ${rem.toLocaleString('en')} ج</button>`;
+        else if (st.key === 'soon') smart = `<span class="att-badge yellow">${st.label}</span>`;
+      }
       return `<div class="att-row">
         <div class="avatar">${esc((p.name || '؟').charAt(0))}</div>
-        <div class="att-name"><h3>${esc(p.name)}</h3></div>
+        <div class="att-name"><h3>${esc(p.name)}</h3>${smart}</div>
         <div class="att-toggle" data-att="${p.id}">
           <button class="${v === 'present' ? 'on-present' : ''}" data-v="present">حاضر</button>
           <button class="${v === 'absent' ? 'on-absent' : ''}" data-v="absent">غايب</button>
@@ -960,6 +1035,11 @@ function renderAttBody() {
     renderAttBody(); renderAttHistory();
     toast('اتمسح تسجيل اليوم');
   });
+
+  box.querySelectorAll('[data-smartsub]').forEach(b => b.addEventListener('click', () => {
+    // ذكاء: ضغطة على الشارة = اشتراك جديد جاهز بنفس الباقة والسعر
+    openSubModal(null, b.dataset.smartsub);
+  }));
 
   box.querySelectorAll('.att-toggle').forEach(tg => {
     tg.querySelectorAll('button').forEach(btn => btn.addEventListener('click', () => {
