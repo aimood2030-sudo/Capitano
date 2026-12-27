@@ -40,6 +40,9 @@
   <section id="tab-home" class="tab active">
     <div class="stats-grid" id="statsGrid"></div>
 
+    <h2 class="section-title">جدول الأسبوع</h2>
+    <div id="weekSchedule"></div>
+
     <h2 class="section-title">اللعيبة حسب المكان</h2>
     <div id="locCounts"></div>
 
@@ -280,6 +283,11 @@
       <label>العنوان
         <input type="text" id="lAddress" placeholder="المنطقة / الشارع">
       </label>
+      <label>أيام التدريب (دوس على الأيام)</label>
+      <div class="chips" id="lDays" style="margin-bottom:10px"></div>
+      <label>وقت التدريب
+        <input type="time" id="lTime">
+      </label>
       <div class="form-row">
         <label>سعر اشتراك الأطفال (شهري)
           <input type="number" id="lPriceKids" min="0" inputmode="numeric" placeholder="مثال: 250">
@@ -320,6 +328,107 @@
     </label>
     <div id="waList"></div>
     <p class="muted small">الواتساب بيفتح محادثة واحدة في المرة — دوس "إرسال" لكل واحد على حدة.</p>
+  </div>
+</div>
+
+<!-- ===== مودال الدفعة ===== -->
+<div class="modal" id="payModal">
+  <div class="modal-box">
+    <div class="modal-head">
+      <h3>تسجيل دفعة</h3>
+      <button class="icon-btn" data-close="payModal">✕</button>
+    </div>
+    <p class="muted small" id="payInfo"></p>
+    <form id="payForm">
+      <input type="hidden" id="paySubId">
+      <label>مبلغ الدفعة (جنيه)
+        <input type="number" id="payAmount" min="1" inputmode="numeric" required>
+      </label>
+      <label>التاريخ
+        <input type="date" id="payDate" required>
+      </label>
+      <button type="submit" class="btn btn-primary btn-block">حفظ الدفعة</button>
+    </form>
+  </div>
+</div>
+
+<!-- ===== مودال المصروف ===== -->
+<div class="modal" id="expModal">
+  <div class="modal-box">
+    <div class="modal-head">
+      <h3>مصروف جديد</h3>
+      <button class="icon-btn" data-close="expModal">✕</button>
+    </div>
+    <form id="expForm">
+      <label>المكان
+        <select id="eLoc"></select>
+      </label>
+      <div class="form-row">
+        <label>الشهر
+          <input type="month" id="eMonth" required>
+        </label>
+        <label>المبلغ (جنيه)
+          <input type="number" id="eAmount" min="1" inputmode="numeric" required>
+        </label>
+      </div>
+      <label>البند
+        <input type="text" id="eLabel" placeholder="مثلاً: إيجار الصالة" required>
+      </label>
+      <button type="submit" class="btn btn-primary btn-block">حفظ المصروف</button>
+    </form>
+  </div>
+</div>
+
+<!-- ===== مودال الوزن ===== -->
+<div class="modal" id="weightModal">
+  <div class="modal-box">
+    <div class="modal-head">
+      <h3>تسجيل وزن</h3>
+      <button class="icon-btn" data-close="weightModal">✕</button>
+    </div>
+    <form id="weightForm">
+      <input type="hidden" id="wPid">
+      <div class="form-row">
+        <label>الوزن (كجم)
+          <input type="number" id="wKg" step="0.1" min="10" max="300" inputmode="decimal" required>
+        </label>
+        <label>التاريخ
+          <input type="date" id="wDate" required>
+        </label>
+      </div>
+      <button type="submit" class="btn btn-primary btn-block">حفظ الوزن</button>
+    </form>
+  </div>
+</div>
+
+<!-- ===== مودال ترقية الحزام ===== -->
+<div class="modal" id="beltModal">
+  <div class="modal-box">
+    <div class="modal-head">
+      <h3>ترقية حزام</h3>
+      <button class="icon-btn" data-close="beltModal">✕</button>
+    </div>
+    <form id="beltForm">
+      <input type="hidden" id="bPid">
+      <label>الحزام الجديد
+        <select id="bBelt">
+          <option>أبيض</option>
+          <option>أصفر</option>
+          <option>برتقالي</option>
+          <option>أخضر</option>
+          <option>أزرق</option>
+          <option>بني</option>
+          <option>أسود</option>
+        </select>
+      </label>
+      <label>تاريخ الترقية
+        <input type="date" id="bDate" required>
+      </label>
+      <label>ملاحظة (اختياري)
+        <input type="text" id="bNote" placeholder="الامتحان كان فين / الدرجة">
+      </label>
+      <button type="submit" class="btn btn-primary btn-block">حفظ الترقية</button>
+    </form>
   </div>
 </div>
 

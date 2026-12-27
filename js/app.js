@@ -7,6 +7,9 @@ const KIDS_MAX_AGE = 15; // 15 وأقل = طفل، 16 وأكثر = كبار
 const CAT_LABEL = { kids: 'طفل', adults: 'كبار' };
 const MONTHS_AR = ['يناير','فبراير','مارس','أبريل','مايو','يونيو','يوليو','أغسطس','سبتمبر','أكتوبر','نوفمبر','ديسمبر'];
 const DAYS_AR = ['الأحد','الاثنين','الثلاثاء','الأربعاء','الخميس','الجمعة','السبت'];
+const WEEK_ORDER = ['السبت','الأحد','الاثنين','الثلاثاء','الأربعاء','الخميس','الجمعة'];
+const BELTS = ['أبيض','أصفر','برتقالي','أخضر','أزرق','بني','أسود'];
+const BELT_COLORS = { 'أبيض': '#f5f5f5', 'أصفر': '#f1c40f', 'برتقالي': '#f39c12', 'أخضر': '#2ecc71', 'أزرق': '#3498db', 'بني': '#8d6e63', 'أسود': '#1a1a1a' };
 
 /* ---------- قاعدة البيانات ---------- */
 // ترقية البيانات القديمة: سعر واحد → سعرين (أطفال/كبار) + فئة كل لاعب
@@ -34,11 +37,12 @@ function loadDB() {
       d.players = d.players || [];
       d.subs = d.subs || [];
       d.attendance = d.attendance || {};
+      d.expenses = d.expenses || [];
       if (migrateDB(d)) localStorage.setItem(DB_KEY, JSON.stringify(d));
       return d;
     }
   } catch (e) { console.warn('DB load failed', e); }
-  return { locations: [], players: [], subs: [], attendance: {} };
+  return { locations: [], players: [], subs: [], attendance: {}, expenses: [] };
 }
 let db = loadDB();
 function saveDB() { localStorage.setItem(DB_KEY, JSON.stringify(db)); }
@@ -57,19 +61,18 @@ function addDays(dateStr, n) { const d = new Date(dateStr + 'T00:00:00'); d.setD
 function fmtDate(s) { if (!s) return '—'; const p = s.split('-'); return p[2] + '/' + p[1] + '/' + p[0]; }
 function fmtMonth(ms) { if (!ms) return '—'; const p = ms.split('-'); return MONTHS_AR[+p[1] - 1] + ' ' + p[0]; }
 function dayNameAr(dateStr) { return DAYS_AR[new Date(dateStr + 'T00:00:00').getDay()]; }
+function fmtTime(t) { if (!t) return ''; const p = t.split(':'); const h = +p[0], m = +p[1]; const h12 = h % 12 || 12; return h12 + ':' + pad2(m) + (h < 12 ? ' ص' : ' م'); }
 
 /* ---------- مساعدات ---------- */
 function locById(id) { return db.locations.find(l => l.id === id); }
 function locName(id) { const l = locById(id); return l ? l.name : '—'; }
 function playerById(id) { return db.players.find(p => p.id === id); }
 
-// فئة اللاعب: من حقل الفئة، أو من السن، والافتراضي كبار
 function playerCat(p) {
   if (p && p.category) return p.category;
   if (p && p.age !== '' && p.age != null) return +p.age < 16 ? 'kids' : 'adults';
   return 'adults';
 }
-// سعر الشهر للمكان حسب الفئة
 function locPriceFor(locId, cat) {
   const l = locById(locId);
   if (!l) return 0;
@@ -84,6 +87,16 @@ function subStatus(s) {
   if (d < 0) return { key: 'expired', label: 'منتهي', cls: 'red' };
   if (d <= 7) return { key: 'soon', label: d === 0 ? 'بينتهي النهارده' : 'بينتهي بعد ' + d + ' يوم', cls: 'orange' };
   return { key: 'active', label: 'شغال', cls: 'green' };
+}
+
+// المدفوع والمتبقي من الاشتراك (دفعات جزئية)
+function subPaidAmount(s) {
+  if (s.paidAmount != null && s.paidAmount > 0) return +s.paidAmount;
+  if (s.paid) return +s.price || 0;
+  return 0;
+}
+function subRemaining(s) {
+  return Math.max(0, (+s.price || 0) - subPaidAmount(s));
 }
 
 function normPhone(p) {
@@ -149,9 +162,8 @@ function renderHome() {
   const active = db.subs.filter(s => daysBetween(today, s.end) >= 0 && daysBetween(today, s.end) > 7).length;
   const soon = db.subs.filter(s => { const d = daysBetween(today, s.end); return d >= 0 && d <= 7; }).length;
   const expired = db.subs.filter(s => daysBetween(today, s.end) < 0).length;
-  const monthRev = db.subs.filter(s => s.start.startsWith(m) && s.paid).reduce((a, s) => a + (+s.price || 0), 0);
+  const monthRev = db.subs.filter(s => s.start.startsWith(m)).reduce((a, s) => a + Math.min(subPaidAmount(s), +s.price || 0), 0);
 
-  // نسبة حضور الشهر
   let pres = 0, tot = 0;
   Object.keys(db.attendance).forEach(date => {
     if (!date.startsWith(m)) return;
@@ -170,7 +182,8 @@ function renderHome() {
     { num: attRate === null ? '—' : attRate + '%', lbl: 'نسبة الحضور الشهر ده', cls: 'accent' }
   ].map(c => `<div class="stat-card ${c.cls}"><div class="num">${c.num}</div><div class="lbl">${c.lbl}</div></div>`).join('');
 
-  // اللعيبة حسب المكان
+  renderWeekSchedule();
+
   if (!db.locations.length) {
     $('locCounts').innerHTML = emptyBox('📍', 'لسه مسجلتش أماكن. دوس على + وابدأ بمكان التدريب.');
   } else {
@@ -188,7 +201,6 @@ function renderHome() {
     }).join('');
   }
 
-  // اشتراكات بينتهوا قريب
   const soonSubs = db.subs
     .filter(s => { const d = daysBetween(today, s.end); return d >= 0 && d <= 7; })
     .sort((a, b) => a.end.localeCompare(b.end));
@@ -206,10 +218,35 @@ function renderHome() {
           <span class="muted small">${fmtDate(s.end)}</span>
         </div>
         <div class="sub-line muted small">📍 ${esc(locName(p.locId))} • ${(+s.price || 0).toLocaleString('en')} جنيه ${s.paid ? '✅ متدفقيش' : '⚠️ لسه مدفعش'}</div>
-        ${wa ? `<div class="sub-actions"><a class="btn btn-ghost btn-sm" href="${wa}" target="_blank">💬 فكره للتجديد</a></div>` : ''}
+        ${wa ? `<div class="sub-actions"><a class="btn btn-ghost btn-sm" href="${wa}" target="_blank" rel="noopener">💬 فكره للتجديد</a></div>` : ''}
       </div>`;
     }).join('');
   }
+}
+
+/* ---------- جدول الأسبوع ---------- */
+function renderWeekSchedule() {
+  const withDays = db.locations.filter(l => Array.isArray(l.days) && l.days.length);
+  if (!withDays.length) {
+    $('weekSchedule').innerHTML = emptyBox('🗓️', 'حدد أيام ووقت التدريب لكل مكان (من تعديل المكان) وهنا بيتجمع جدول أسبوعك.');
+    return;
+  }
+  const today = dayNameAr(todayStr());
+  const idx = WEEK_ORDER.indexOf(today);
+  const ordered = WEEK_ORDER.slice(idx).concat(WEEK_ORDER.slice(0, idx));
+  let html = '';
+  ordered.forEach(day => {
+    const locs = withDays.filter(l => l.days.includes(day));
+    if (!locs.length) return;
+    const isToday = day === today;
+    html += `<div class="week-row ${isToday ? 'today' : ''}">
+      <div class="week-day">${day} ${isToday ? '<span class="badge blue">النهارده</span>' : ''}</div>
+      <div class="week-items">${locs.map(l =>
+        `<div class="pc-meta">📍 <b>${esc(l.name)}</b>${l.time ? ' • 🕐 ' + fmtTime(l.time) : ''}${l.address ? ' • ' + esc(l.address) : ''}</div>`
+      ).join('')}</div>
+    </div>`;
+  });
+  $('weekSchedule').innerHTML = html || emptyBox('🗓️', 'مفيش أيام تدريب متسجلة.');
 }
 
 function locPriceLine(l) {
@@ -225,7 +262,6 @@ function emptyBox(icon, text) {
 
 /* ================= اللعيبة ================= */
 function renderPlayers() {
-  // شريط الأماكن
   const chips = [`<button class="chip ${playerLocFilter === 'all' ? 'active' : ''}" data-loc="all">الكل (${db.players.length})</button>`]
     .concat(db.locations.map(l => {
       const n = db.players.filter(p => p.locId === l.id).length;
@@ -258,6 +294,8 @@ function renderPlayers() {
     const genderIcon = p.gender === 'ذكر' ? '♂' : p.gender === 'أنثى' ? '♀' : '';
     const genderCls = p.gender === 'ذكر' ? 'blue' : p.gender === 'أنثى' ? 'orange' : 'gray';
     const catBadge = playerCat(p) === 'kids' ? `<span class="badge gray">🧒 طفل</span>` : '';
+    const streak = attStreak(p.id);
+    const streakBadge = streak >= 3 ? `<span class="badge green">🔥 ${streak}</span>` : '';
     const meta = [
       p.weight ? p.weight + ' كجم' : '',
       p.age ? p.age + ' سنة' : '',
@@ -269,7 +307,7 @@ function renderPlayers() {
     return `<div class="card player-card" data-pid="${p.id}">
       <div class="avatar">${esc(letter)}</div>
       <div class="pc-main">
-        <div class="pc-top"><h3>${esc(p.name)}</h3>${genderIcon ? `<span class="badge ${genderCls}">${genderIcon} ${esc(p.gender)}</span>` : ''}${catBadge}${badge}</div>
+        <div class="pc-top"><h3>${esc(p.name)}</h3>${genderIcon ? `<span class="badge ${genderCls}">${genderIcon} ${esc(p.gender)}</span>` : ''}${catBadge}${streakBadge}${badge}</div>
         <div class="pc-meta">${meta || '—'}${p.locId ? ' • 📍 ' + esc(locName(p.locId)) : ''}</div>
       </div>
       <div class="pc-actions">
@@ -320,7 +358,6 @@ function openPlayerModal(pid) {
   openModal('playerModal');
 }
 
-// السن يحدد الفئة تلقائياً (وبيتفضل قابلة للتعديل يدوي)
 $('pAge').addEventListener('input', () => {
   const a = +$('pAge').value;
   if (a) $('pCategory').value = a <= KIDS_MAX_AGE ? 'kids' : 'adults';
@@ -364,14 +401,15 @@ $('playerForm').addEventListener('submit', e => {
     toast('اتعدل ✅');
   } else {
     const p = Object.assign({ id: uid(), createdAt: todayStr() }, data);
+    // أول تسجيل وزن يبقى بداية سجل الوزن
+    if (data.weight) p.weights = [{ date: todayStr(), kg: data.weight }];
     db.players.push(p);
-    // اشتراك شهر تلقائي حسب سعر المكان وفئة اللاعب
     let autoSub = false;
     if ($('pAutoSub').checked && data.locId) {
       const price = locPriceFor(data.locId, data.category);
       if (price) {
         const today = todayStr();
-        db.subs.push({ id: uid(), playerId: p.id, months: 1, start: today, end: addMonths(today, 1), price, paid: false });
+        db.subs.push({ id: uid(), playerId: p.id, months: 1, start: today, end: addMonths(today, 1), price, paid: false, paidAmount: 0 });
         autoSub = true;
       }
     }
@@ -381,6 +419,49 @@ $('playerForm').addEventListener('submit', e => {
   closeModal('playerModal');
   renderAll();
 });
+
+/* ---------- سجل الوزن والحزام وسلسلة الحضور ---------- */
+function weightsOf(p) {
+  return Array.isArray(p.weights) ? p.weights.slice().sort((a, b) => a.date.localeCompare(b.date)) : [];
+}
+function beltsOf(p) {
+  return Array.isArray(p.belts) ? p.belts.slice().sort((a, b) => a.date.localeCompare(b.date)) : [];
+}
+function beltOf(p) {
+  const arr = beltsOf(p);
+  return arr.length ? arr[arr.length - 1].belt : '';
+}
+function beltChip(belt) {
+  if (!belt) return '';
+  const c = BELT_COLORS[belt] || '#999';
+  const dark = belt === 'أبيض';
+  return `<span class="belt-chip" style="background:${c};color:${dark ? '#111' : '#fff'}">🥋 ${esc(belt)}</span>`;
+}
+function attStreak(pid) {
+  const dates = Object.keys(db.attendance).sort((a, b) => b.localeCompare(a));
+  let streak = 0;
+  for (const date of dates) {
+    const statuses = [];
+    Object.values(db.attendance[date]).forEach(rec => { if (rec[pid] !== undefined) statuses.push(rec[pid]); });
+    if (!statuses.length) continue;
+    if (statuses.includes('absent')) break;
+    if (statuses.includes('present')) streak++;
+  }
+  return streak;
+}
+function sparkSVG(weights) {
+  if (!weights || weights.length < 2) return '';
+  const W = 240, H = 44, P = 5;
+  const kg = weights.map(w => +w.kg);
+  const min = Math.min(...kg), max = Math.max(...kg);
+  const span = (max - min) || 1;
+  const pts = kg.map((v, i) => {
+    const x = P + (W - 2 * P) * (i / (kg.length - 1));
+    const y = P + (H - 2 * P) * (1 - (v - min) / span);
+    return x.toFixed(1) + ',' + y.toFixed(1);
+  }).join(' ');
+  return `<svg class="spark" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none"><polyline points="${pts}" fill="none" stroke="var(--accent)" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/></svg>`;
+}
 
 /* ---------- تفاصيل اللاعب ---------- */
 function attStatsOf(pid) {
@@ -404,6 +485,10 @@ function openDetail(pid) {
   const gTel = telLink(p.guardian);
   const waP = waLink(p.phone);
   const waG = waLink(p.guardian);
+  const wts = weightsOf(p);
+  const blts = beltsOf(p);
+  const streak = attStreak(pid);
+  const delta = wts.length >= 2 ? +(wts[wts.length - 1].kg - wts[0].kg).toFixed(1) : null;
 
   const cell = (k, v) => `<div class="detail-cell"><div class="k">${k}</div><div class="v">${v || '—'}</div></div>`;
 
@@ -415,6 +500,8 @@ function openDetail(pid) {
         ${st ? `<span class="badge ${st.cls}">${st.label}</span>` : `<span class="badge gray">من غير اشتراك</span>`}
         ${p.gender ? `<span class="badge ${p.gender === 'ذكر' ? 'blue' : 'orange'}">${p.gender === 'ذكر' ? '♂ ذكر' : '♀ أنثى'}</span>` : ''}
         <span class="badge gray">${playerCat(p) === 'kids' ? '🧒 طفل' : '🧑 كبار'}</span>
+        ${streak >= 3 ? `<span class="badge green">🔥 ${streak} تدريبات ورا بعض</span>` : ''}
+        ${beltChip(beltOf(p))}
         <div class="pc-meta">مسجل من ${fmtDate(p.createdAt)}</div>
       </div>
     </div>
@@ -427,24 +514,34 @@ function openDetail(pid) {
       ${cell('الفئة', CAT_LABEL[playerCat(p)])}
       ${cell('المكان', esc(locName(p.locId)))}
       ${cell('الحضور', att.rate === null ? '—' : att.pres + ' حضور من ' + att.tot + ' (' + att.rate + '%)')}
+      ${cell('السلسلة', streak ? '🔥 ' + streak + ' تدريبات ورا بعض' : '')}
+      ${cell('تغير الوزن', delta === null ? '' : (delta > 0 ? '+' : '') + delta + ' كجم')}
       ${cell('ملاحظات', esc(p.notes))}
     </div>
-    <h3 style="margin-bottom:8px">الاشتراكات</h3>
+    ${wts.length ? `<h3 style="margin-bottom:4px">تطور الوزن</h3>
+      ${sparkSVG(wts)}
+      ${wts.slice(-6).reverse().map(w => `<div class="wt-row"><span>⚖️ <b>${w.kg}</b> كجم</span><span class="muted small" style="margin-right:auto">${fmtDate(w.date)}</span></div>`).join('')}` : ''}
+    ${blts.length ? `<h3 style="margin:12px 0 4px">ترقيات الأحزمة</h3>
+      ${blts.slice().reverse().map(b => `<div class="wt-row">${beltChip(b.belt)}<span class="muted small" style="margin-right:auto">${fmtDate(b.date)}${b.note ? ' • ' + esc(b.note) : ''}</span></div>`).join('')}` : ''}
+    <h3 style="margin:12px 0 8px">الاشتراكات</h3>
     ${subs.length ? subs.map(s => {
       const ss = subStatus(s);
+      const rem = subRemaining(s);
       return `<div class="card" style="padding:10px 14px">
         <div class="row between">
           <span>${fmtDate(s.start)} ← ${fmtDate(s.end)}</span>
           <span class="badge ${ss.cls}">${ss.label}</span>
         </div>
-        <div class="pc-meta">${(+s.price || 0).toLocaleString('en')} جنيه • ${s.paid ? '✅ مدفوع' : '⚠️ مش مدفوع'}</div>
+        <div class="pc-meta">${(+s.price || 0).toLocaleString('en')} جنيه • ${s.paid ? '✅ مدفوع' : rem ? '⚠️ مدفوع ' + subPaidAmount(s).toLocaleString('en') + ' من ' + (+s.price || 0).toLocaleString('en') : '⚠️ مش مدفوع'}</div>
       </div>`;
     }).join('') : `<p class="muted small">لسه مفيش اشتراكات.</p>`}
     <div class="detail-actions">
       ${tel ? `<a class="btn btn-ghost" href="${tel}">📞 اتصال</a>` : ''}
-      ${waP ? `<a class="btn btn-ghost" href="${waP}" target="_blank">💬 واتساب</a>` : ''}
+      ${waP ? `<a class="btn btn-ghost" href="${waP}" target="_blank" rel="noopener">💬 واتساب</a>` : ''}
       ${gTel ? `<a class="btn btn-ghost" href="${gTel}">👨‍👦 ولي الأمر</a>` : ''}
-      ${waG ? `<a class="btn btn-ghost" href="${waG}" target="_blank">💬 واتساب ولي الأمر</a>` : ''}
+      ${waG ? `<a class="btn btn-ghost" href="${waG}" target="_blank" rel="noopener">💬 واتساب ولي الأمر</a>` : ''}
+      <button class="btn btn-ghost" data-wbtn>⚖️ وزن</button>
+      <button class="btn btn-ghost" data-bbtn>🥋 ترقية</button>
       <button class="btn btn-ghost" data-edit="${p.id}">✏️ تعديل</button>
       <button class="btn btn-primary" data-addsub="${p.id}">+ اشتراك</button>
       <button class="btn btn-danger-ghost" data-delp="${p.id}">حذف اللاعب</button>
@@ -453,6 +550,19 @@ function openDetail(pid) {
   const body = $('detailBody');
   body.querySelector('[data-edit]').addEventListener('click', () => { closeModal('detailModal'); openPlayerModal(p.id); });
   body.querySelector('[data-addsub]').addEventListener('click', () => { closeModal('detailModal'); openSubModal(null, p.id); });
+  body.querySelector('[data-wbtn]').addEventListener('click', () => {
+    $('wPid').value = p.id;
+    $('wKg').value = p.weight || '';
+    $('wDate').value = todayStr();
+    openModal('weightModal');
+  });
+  body.querySelector('[data-bbtn]').addEventListener('click', () => {
+    $('bPid').value = p.id;
+    $('bBelt').value = beltOf(p) || 'أبيض';
+    $('bDate').value = todayStr();
+    $('bNote').value = '';
+    openModal('beltModal');
+  });
   body.querySelector('[data-delp]').addEventListener('click', () => {
     askConfirm('حذف اللاعب', 'متأكد إنك عايز تحذف ' + p.name + '؟ هيتحذف معاه كل اشتراكات وسجل حضوره.', () => {
       db.players = db.players.filter(x => x.id !== p.id);
@@ -469,25 +579,59 @@ function openDetail(pid) {
   openModal('detailModal');
 }
 
+$('weightForm').addEventListener('submit', e => {
+  e.preventDefault();
+  const p = playerById($('wPid').value);
+  if (!p) return;
+  const kg = +$('wKg').value, date = $('wDate').value;
+  if (!kg || !date) { toast('اكتب الوزن والتاريخ'); return; }
+  p.weights = weightsOf(p).filter(w => w.date !== date);
+  p.weights.push({ date, kg });
+  p.weights.sort((a, b) => a.date.localeCompare(b.date));
+  p.weight = kg;
+  saveDB();
+  closeModal('weightModal');
+  renderAll();
+  if ($('detailModal').classList.contains('open')) openDetail(p.id);
+  toast('اتسجل الوزن ⚖️');
+});
+
+$('beltForm').addEventListener('submit', e => {
+  e.preventDefault();
+  const p = playerById($('bPid').value);
+  if (!p) return;
+  const belt = $('bBelt').value, date = $('bDate').value;
+  if (!date) { toast('اختار تاريخ الترقية'); return; }
+  p.belts = beltsOf(p).filter(b => b.date !== date);
+  p.belts.push({ belt, date, note: $('bNote').value.trim() });
+  p.belts.sort((a, b) => a.date.localeCompare(b.date));
+  saveDB();
+  closeModal('beltModal');
+  renderAll();
+  if ($('detailModal').classList.contains('open')) openDetail(p.id);
+  toast('مبروك! الترقية اتسجلت 🥋');
+});
+
 /* ================= الاشتراكات ================= */
 function renderSubs() {
-  const today = todayStr();
   const filters = [
     { key: 'all', lbl: 'الكل' },
     { key: 'active', lbl: 'شغالة' },
     { key: 'soon', lbl: 'بينتهوا قريب' },
     { key: 'expired', lbl: 'منتهية' },
-    { key: 'unpaid', lbl: 'مش مدفوعة' }
+    { key: 'unpaid', lbl: 'مش مدفوعة' },
+    { key: 'debt', lbl: 'المديونيات' }
   ];
   $('subChips').innerHTML = filters.map(f => `<button class="chip ${subFilter === f.key ? 'active' : ''}" data-f="${f.key}">${f.lbl}</button>`).join('');
   $('subChips').querySelectorAll('.chip').forEach(c => c.addEventListener('click', () => { subFilter = c.dataset.f; renderSubs(); }));
 
   let list = db.subs.slice().sort((a, b) => b.start.localeCompare(a.start));
   if (subFilter === 'unpaid') list = list.filter(s => !s.paid);
+  else if (subFilter === 'debt') list = list.filter(s => subRemaining(s) > 0).sort((a, b) => subRemaining(b) - subRemaining(a));
   else if (subFilter !== 'all') list = list.filter(s => subStatus(s).key === subFilter);
 
   if (!list.length) {
-    $('subsList').innerHTML = emptyBox('💳', 'مفيش اشتراكات هنا. دوس على + عشان تضيف اشتراك.');
+    $('subsList').innerHTML = emptyBox('💳', subFilter === 'debt' ? 'مفيش مديونيات — كله متحصّل 💪' : 'مفيش اشتراكات هنا. دوس على + عشان تضيف اشتراك.');
     return;
   }
 
@@ -495,30 +639,33 @@ function renderSubs() {
     const p = playerById(s.playerId);
     if (!p) return '';
     const st = subStatus(s);
+    const rem = subRemaining(s);
     const paidBadge = s.paid
       ? `<span class="badge green">✅ مدفوع</span>`
-      : `<span class="badge red">⚠️ ${(+s.price || 0).toLocaleString('en')} ج لسه مدفعوش</span>`;
+      : rem && subPaidAmount(s) > 0
+        ? `<span class="badge orange">مدفوع ${subPaidAmount(s).toLocaleString('en')} من ${( +s.price||0).toLocaleString('en')} ج</span>`
+        : `<span class="badge red">⚠️ ${( +s.price||0).toLocaleString('en')} ج لسه مدفعوش</span>`;
+    const remBadge = rem > 0 ? `<span class="badge red">المتبقي ${rem.toLocaleString('en')} ج</span>` : '';
     const catBadge = playerCat(p) === 'kids' ? `<span class="badge gray">🧒 طفل</span>` : '';
+    const waRem = rem > 0 ? waLink(p.phone, `أهلاً ${p.name} 🥊 فضلك بتذكير بالمتبقي من اشتراك ${locName(p.locId)} — ${rem.toLocaleString('en')} جنيه. ممكن نتساكن في أقرب تدريب؟ 🙏`) : null;
     return `<div class="card sub-card">
       <div class="row between">
         <div class="pc-top"><h3>${esc(p.name)}</h3>${catBadge}<span class="badge ${st.cls}">${st.label}</span></div>
         <span class="muted small">📍 ${esc(locName(p.locId))}</span>
       </div>
       <div class="sub-line">${fmtDate(s.start)} ← ${fmtDate(s.end)} • ${s.months} ${s.months === 1 ? 'شهر' : s.months === 2 ? 'شهرين' : 'شهور'}</div>
-      <div class="sub-line">${paidBadge}</div>
+      <div class="sub-line">${paidBadge} ${remBadge}</div>
       <div class="sub-actions">
         <button class="btn btn-ghost btn-sm" data-renew="${s.id}">🔄 تجديد</button>
-        ${!s.paid ? `<button class="btn btn-ghost btn-sm" data-paid="${s.id}">✅ اتدفع</button>` : ''}
+        ${rem > 0 ? `<button class="btn btn-ghost btn-sm" data-pay="${s.id}">💵 دفعة</button>` : ''}
+        ${waRem ? `<a class="btn btn-ghost btn-sm" href="${waRem}" target="_blank" rel="noopener">💬 تحصيل</a>` : ''}
         <button class="btn btn-danger-ghost btn-sm" data-delsub="${s.id}">حذف</button>
       </div>
     </div>`;
   }).join('');
 
   $('subsList').querySelectorAll('[data-renew]').forEach(b => b.addEventListener('click', () => renewSub(b.dataset.renew)));
-  $('subsList').querySelectorAll('[data-paid]').forEach(b => b.addEventListener('click', () => {
-    const s = db.subs.find(x => x.id === b.dataset.paid);
-    if (s) { s.paid = true; saveDB(); renderSubs(); renderHome(); toast('تم التسجيل إنه دفع ✅'); }
-  }));
+  $('subsList').querySelectorAll('[data-pay]').forEach(b => b.addEventListener('click', () => openPayModal(b.dataset.pay)));
   $('subsList').querySelectorAll('[data-delsub]').forEach(b => b.addEventListener('click', () => {
     askConfirm('حذف الاشتراك', 'متأكد من حذف الاشتراك ده؟', () => {
       db.subs = db.subs.filter(x => x.id !== b.dataset.delsub);
@@ -527,6 +674,35 @@ function renderSubs() {
     });
   }));
 }
+
+/* ---------- مودال الدفعة ---------- */
+function openPayModal(sid) {
+  const s = db.subs.find(x => x.id === sid);
+  if (!s) return;
+  const p = playerById(s.playerId);
+  const rem = subRemaining(s);
+  $('paySubId').value = sid;
+  $('payInfo').textContent = (p ? p.name + ' — ' : '') + 'الإجمالي ' + (+s.price || 0).toLocaleString('en') + ' ج • المدفوع ' + subPaidAmount(s).toLocaleString('en') + ' ج • المتبقي ' + rem.toLocaleString('en') + ' ج';
+  $('payAmount').value = rem || '';
+  $('payDate').value = todayStr();
+  openModal('payModal');
+}
+
+$('payForm').addEventListener('submit', e => {
+  e.preventDefault();
+  const s = db.subs.find(x => x.id === $('paySubId').value);
+  if (!s) return;
+  const amt = +$('payAmount').value;
+  if (!amt || amt <= 0) { toast('اكتب مبلغ الدفعة'); return; }
+  const date = $('payDate').value || todayStr();
+  s.payments = (s.payments || []).concat([{ date, amount: amt }]);
+  s.paidAmount = subPaidAmount(s) + amt;
+  if (s.paidAmount >= (+s.price || 0)) s.paid = true;
+  saveDB();
+  closeModal('payModal');
+  renderAll();
+  toast('اتسجلت الدفعة 💵');
+});
 
 /* ---------- مودال الاشتراك ---------- */
 let sPriceManual = false;
@@ -546,7 +722,7 @@ function openSubModal(sid, presetPid) {
     const s = db.subs.find(x => x.id === sid);
     if (!s) return;
     $('subModalTitle').textContent = 'تعديل الاشتراك';
-    sPriceManual = true; // متغيرش السعر المحفوظ
+    sPriceManual = true;
     $('sId').value = s.id;
     $('sPlayer').value = s.playerId;
     $('sMonths').value = s.months;
@@ -566,7 +742,6 @@ function openSubModal(sid, presetPid) {
   openModal('subModal');
 }
 
-// السعر التلقائي: سعر المكان حسب فئة اللاعب × عدد الشهور
 function autoPrice() {
   const p = playerById($('sPlayer').value);
   const hint = $('sCatHint');
@@ -609,7 +784,7 @@ $('subForm').addEventListener('submit', e => {
     Object.assign(db.subs.find(x => x.id === id), data);
     toast('اتعدل الاشتراك ✅');
   } else {
-    db.subs.push(Object.assign({ id: uid() }, data));
+    db.subs.push(Object.assign({ id: uid(), paidAmount: 0 }, data));
     toast('اتسجل الاشتراك 💳');
   }
   saveDB();
@@ -627,7 +802,7 @@ function renewSub(sid) {
   const start = s.end >= today ? addDays(s.end, 1) : today;
   db.subs.push({
     id: uid(), playerId: s.playerId, months: s.months,
-    start, end: addMonths(start, s.months), price, paid: false
+    start, end: addMonths(start, s.months), price, paid: false, paidAmount: 0
   });
   saveDB();
   renderSubs(); renderHome();
@@ -766,6 +941,18 @@ function renderAttHistory() {
 }
 
 /* ================= الأماكن ================= */
+let locDaysSel = [];
+function renderLocDaysChips() {
+  $('lDays').innerHTML = WEEK_ORDER.map(d =>
+    `<button type="button" class="chip ${locDaysSel.includes(d) ? 'active' : ''}" data-day="${d}">${d}</button>`
+  ).join('');
+  $('lDays').querySelectorAll('.chip').forEach(c => c.addEventListener('click', () => {
+    const d = c.dataset.day;
+    locDaysSel = locDaysSel.includes(d) ? locDaysSel.filter(x => x !== d) : locDaysSel.concat([d]);
+    renderLocDaysChips();
+  }));
+}
+
 function renderLocs() {
   if (!db.locations.length) {
     $('locsList').innerHTML = emptyBox('📍', 'لسه مفيش أماكن. دوس على + وضيف مكان التدريب الأول.');
@@ -778,7 +965,7 @@ function renderLocs() {
       <div class="loc-main">
         <h3>${esc(l.name)}</h3>
         ${l.address ? `<div class="pc-meta">🏘️ ${esc(l.address)}</div>` : ''}
-        ${l.notes ? `<div class="pc-meta">🕒 ${esc(l.notes)}</div>` : ''}
+        ${(Array.isArray(l.days) && l.days.length) ? `<div class="pc-meta">🗓️ ${l.days.join('، ')}${l.time ? ' • ' + fmtTime(l.time) : ''}</div>` : (l.notes ? `<div class="pc-meta">🕒 ${esc(l.notes)}</div>` : '')}
         ${locPriceLine(l) ? `<div class="loc-price">${locPriceLine(l)}</div>` : ''}
       </div>
       <div class="loc-count"><div class="n">${n}</div><div class="t">لاعب</div></div>
@@ -805,6 +992,7 @@ function renderLocs() {
 
 function openLocModal(lid) {
   $('locForm').reset();
+  locDaysSel = [];
   if (lid) {
     const l = locById(lid);
     if (!l) return;
@@ -814,11 +1002,14 @@ function openLocModal(lid) {
     $('lAddress').value = l.address || '';
     $('lPriceKids').value = l.priceKids || '';
     $('lPriceAdults').value = l.priceAdults || '';
+    $('lTime').value = l.time || '';
     $('lNotes').value = l.notes || '';
+    locDaysSel = Array.isArray(l.days) ? l.days.slice() : [];
   } else {
     $('locModalTitle').textContent = 'مكان جديد';
     $('lId').value = '';
   }
+  renderLocDaysChips();
   openModal('locModal');
 }
 
@@ -828,6 +1019,8 @@ $('locForm').addEventListener('submit', e => {
   const data = {
     name: $('lName').value.trim(),
     address: $('lAddress').value.trim(),
+    days: locDaysSel.slice(),
+    time: $('lTime').value || '',
     priceKids: $('lPriceKids').value ? +$('lPriceKids').value : '',
     priceAdults: $('lPriceAdults').value ? +$('lPriceAdults').value : '',
     notes: $('lNotes').value.trim()
@@ -845,21 +1038,45 @@ $('locForm').addEventListener('submit', e => {
   renderAll();
 });
 
+/* ================= المصاريف ================= */
+function openExpModal() {
+  $('expForm').reset();
+  $('eLoc').innerHTML = `<option value="">عام (مش لمكان معين)</option>` +
+    db.locations.map(l => `<option value="${l.id}">${esc(l.name)}</option>`).join('');
+  $('eMonth').value = $('reportMonth').value || monthStr();
+  openModal('expModal');
+}
+
+$('expForm').addEventListener('submit', e => {
+  e.preventDefault();
+  const amount = +$('eAmount').value;
+  const label = $('eLabel').value.trim();
+  const month = $('eMonth').value;
+  if (!amount || !label || !month) { toast('كمّل بيانات المصروف'); return; }
+  db.expenses.push({ id: uid(), locId: $('eLoc').value, month, amount, label, date: month + '-01' });
+  saveDB();
+  closeModal('expModal');
+  renderAll();
+  toast('اتسجل المصروف 🧾');
+});
+
 /* ================= التقارير ================= */
 function renderReports() {
   const m = $('reportMonth').value || monthStr();
   const body = $('reportsBody');
   const catOf = s => { const p = playerById(s.playerId); return p ? playerCat(p) : 'adults'; };
 
-  // إيرادات الشهر: اشتراكات بادئة في الشهر
   const monthSubs = db.subs.filter(s => s.start.startsWith(m));
   const rev = monthSubs.reduce((a, s) => a + (+s.price || 0), 0);
-  const collected = monthSubs.filter(s => s.paid).reduce((a, s) => a + (+s.price || 0), 0);
+  const collected = monthSubs.reduce((a, s) => a + Math.min(subPaidAmount(s), +s.price || 0), 0);
   const uncollected = rev - collected;
   const kidsRev = monthSubs.filter(s => catOf(s) === 'kids').reduce((a, s) => a + (+s.price || 0), 0);
   const adultsRev = rev - kidsRev;
 
-  // حضور الشهر
+  const monthExp = db.expenses.filter(e => e.month === m);
+  const expTotal = monthExp.reduce((a, e) => a + (+e.amount || 0), 0);
+  const net = collected - expTotal;
+
   let pres = 0, tot = 0;
   const presByPlayer = {};
   Object.keys(db.attendance).forEach(date => {
@@ -879,21 +1096,27 @@ function renderReports() {
       <div class="stat-card green"><div class="num">${rev.toLocaleString('en')}</div><div class="lbl">إجمالي الإيراد (ج)</div></div>
       <div class="stat-card green"><div class="num">${collected.toLocaleString('en')}</div><div class="lbl">المحصّل (ج)</div></div>
       <div class="stat-card red"><div class="num">${uncollected.toLocaleString('en')}</div><div class="lbl">لسه محصّلش (ج)</div></div>
+      <div class="stat-card orange"><div class="num">${expTotal.toLocaleString('en')}</div><div class="lbl">المصاريف (ج)</div></div>
+      <div class="stat-card ${net >= 0 ? 'green' : 'red'}"><div class="num">${net.toLocaleString('en')}</div><div class="lbl">صافي الربح (ج)</div></div>
       <div class="stat-card orange"><div class="num">${kidsRev.toLocaleString('en')}</div><div class="lbl">إيراد الأطفال (ج)</div></div>
       <div class="stat-card accent"><div class="num">${adultsRev.toLocaleString('en')}</div><div class="lbl">إيراد الكبار (ج)</div></div>
       <div class="stat-card accent"><div class="num">${attRate === null ? '—' : attRate + '%'}</div><div class="lbl">نسبة الحضور</div></div>
       <div class="stat-card"><div class="num">${pres}<span class="muted" style="font-size:1rem">/${tot}</span></div><div class="lbl">حضور من إجمالي</div></div>
     </div>
 
-    <h2 class="section-title">الإيراد لكل مكان</h2>
+    <div class="title-row">
+      <h2 class="section-title">الإيراد والمصاريف لكل مكان</h2>
+      <button class="btn btn-ghost btn-sm" id="expAddBtn">➕ مصروف</button>
+    </div>
     ${db.locations.length ? db.locations.map(l => {
       const ls = monthSubs.filter(s => { const p = playerById(s.playerId); return p && p.locId === l.id; });
       const lr = ls.reduce((a, s) => a + (+s.price || 0), 0);
-      const lc = ls.filter(s => s.paid).reduce((a, s) => a + (+s.price || 0), 0);
+      const lc = ls.reduce((a, s) => a + Math.min(subPaidAmount(s), +s.price || 0), 0);
       const lrKids = ls.filter(s => catOf(s) === 'kids').reduce((a, s) => a + (+s.price || 0), 0);
       const lrAdults = lr - lrKids;
+      const lexp = monthExp.filter(e => e.locId === l.id).reduce((a, e) => a + (+e.amount || 0), 0);
+      const lnet = lc - lexp;
       const pct = rev ? Math.round(lr / rev * 100) : 0;
-      // حضور المكان
       let lp = 0, lt = 0;
       Object.keys(db.attendance).forEach(date => {
         if (!date.startsWith(m)) return;
@@ -909,8 +1132,23 @@ function renderReports() {
         <div class="bar-row"><span class="bar-lbl">أطفال</span><div class="bar-track"><div class="bar-fill" style="width:${lr ? Math.round(lrKids / lr * 100) : 0}%"></div></div><span class="bar-val">${lrKids.toLocaleString('en')} ج</span></div>
         <div class="bar-row"><span class="bar-lbl">كبار</span><div class="bar-track"><div class="bar-fill" style="width:${lr ? Math.round(lrAdults / lr * 100) : 0}%"></div></div><span class="bar-val">${lrAdults.toLocaleString('en')} ج</span></div>
         <div class="bar-row"><span class="bar-lbl">الحضور</span><div class="bar-track"><div class="bar-fill" style="width:${latt || 0}%"></div></div><span class="bar-val">${latt === null ? '—' : latt + '%'}</span></div>
+        <div class="pc-meta" style="margin-top:8px">🧾 مصاريف: <b>${lexp.toLocaleString('en')} ج</b> • ${lnet >= 0 ? '💰 صافي: <b style="color:var(--green)">' + lnet.toLocaleString('en') + ' ج</b>' : '📉 صافي: <b style="color:var(--red)">' + lnet.toLocaleString('en') + ' ج</b>'}</div>
       </div>`;
     }).join('') : emptyBox('📍', 'مفيش أماكن مسجلة.')}
+
+    <h2 class="section-title">مصاريف ${fmtMonth(m)}</h2>
+    ${monthExp.length ? monthExp.slice().sort((a, b) => (b.date || '').localeCompare(a.date || '')).map(e =>
+      `<div class="card" style="padding:10px 14px">
+        <div class="hist-row">
+          <div class="hist-main">
+            <h3 style="font-size:.9rem">${esc(e.label)}</h3>
+            <div class="pc-meta">📍 ${e.locId ? esc(locName(e.locId)) : 'عام'}</div>
+          </div>
+          <span class="badge red">${(+e.amount || 0).toLocaleString('en')} ج</span>
+          <button class="icon-btn" data-delexp="${e.id}">🗑️</button>
+        </div>
+      </div>`
+    ).join('') : `<p class="muted small" style="padding:0 4px">مفيش مصاريف مسجلة في الشهر ده.</p>`}
 
     <h2 class="section-title">أكثر اللعيبة حضوراً</h2>
     ${Object.keys(presByPlayer).length ? Object.entries(presByPlayer)
@@ -927,17 +1165,18 @@ function renderReports() {
         </div>`;
       }).join('') : emptyBox('🏆', 'لسه مفيش حضور مسجل في الشهر ده.')}
   `;
+
+  $('expAddBtn').addEventListener('click', openExpModal);
+  body.querySelectorAll('[data-delexp]').forEach(b => b.addEventListener('click', () => {
+    askConfirm('حذف المصروف', 'متأكد من حذف المصروف ده؟', () => {
+      db.expenses = db.expenses.filter(x => x.id !== b.dataset.delexp);
+      saveDB();
+      renderReports(); renderHome();
+      toast('اتحذف المصروف');
+    });
+  }));
 }
 $('reportMonth').addEventListener('change', renderReports);
-
-/* ================= زر الإضافة ================= */
-$('fab').addEventListener('click', () => {
-  switch (currentTab) {
-    case 'subs': openSubModal(); break;
-    case 'locs': openLocModal(); break;
-    default: openPlayerModal();
-  }
-});
 
 /* ================= الواتساب الجماعي ================= */
 let waFilter = 'soon';
@@ -947,6 +1186,7 @@ const WA_FILTERS = [
   { key: 'soon', lbl: 'بينتهوا قريب' },
   { key: 'expired', lbl: 'منتهية' },
   { key: 'unpaid', lbl: 'مش مدفوعة' },
+  { key: 'debt', lbl: 'المديونيات' },
   { key: 'all', lbl: 'كل اللعيبة' }
 ];
 
@@ -954,10 +1194,10 @@ const WA_TEMPLATES = {
   soon: 'أهلاً {الاسم} 🥊 اشتراكك في {المكان} بينتهي يوم {التاريخ}. المبلغ {المبلغ} جنيه. ياريت تجدد عشان نكمل مع بعض 💪',
   expired: 'أهلاً {الاسم} 🥊 اشتراكك في {المكان} انتهى يوم {التاريخ}. اجهز نفسك وارجع كمّل معانا — التجديد {المبلغ} جنيه 💪',
   unpaid: 'أهلاً {الاسم} 🥊 فضلك بتذكير بمبلغ اشتراك {المكان} — {المبلغ} جنيه. ممكن نتساكن في أقرب تدريب؟ 🙏',
+  debt: 'أهلاً {الاسم} 🥊 فضلك بتذكير بالمتبقي من اشتراك {المكان} — {المبلغ} جنيه. ممكن نتساكن في أقرب تدريب؟ 🙏',
   all: 'أهلاً {الاسم} 🥊 منتظرينك في تدريب {المكان}. نورت 💪'
 };
 
-// بناء قايمة المستلمين حسب الفلتر: لكل لاعب أشتراكه الأنسب
 function waBuildRecipients() {
   const today = todayStr();
   const map = new Map();
@@ -967,24 +1207,27 @@ function waBuildRecipients() {
     if (!e) return;
     if (waFilter === 'unpaid') {
       if (!s.paid && (!e.sub || s.end > e.sub.end)) e.sub = s;
+    } else if (waFilter === 'debt') {
+      if (subRemaining(s) > 0 && (!e.sub || s.end > e.sub.end)) e.sub = s;
     } else if (waFilter === 'expired') {
       if (daysBetween(today, s.end) < 0 && (!e.sub || s.end > e.sub.end)) e.sub = s;
     } else if (waFilter === 'soon') {
       const d = daysBetween(today, s.end);
       if (d >= 0 && d <= 7 && (!e.sub || s.end < e.sub.end)) e.sub = s;
-    } else { // الكل: أحدث اشتراك
+    } else {
       if (!e.sub || s.end > e.sub.end) e.sub = s;
     }
   });
   let list = [...map.values()];
-  if (waFilter !== 'all') list = list.filter(e => e.sub);
+  if (waFilter !== 'all') list = list.filter(e => e.sub && (waFilter !== 'debt' || subRemaining(e.sub) > 0));
   if (waFilter === 'all') list.sort((a, b) => (a.p.name || '').localeCompare(b.p.name || '', 'ar'));
   else list.sort((a, b) => (a.sub.end || '9999').localeCompare(b.sub.end || '9999'));
   return list;
 }
 
 function waFillTemplate(tpl, p, sub) {
-  const price = sub ? (+sub.price || 0) : locPriceFor(p.locId, playerCat(p));
+  let price = sub ? (+sub.price || 0) : locPriceFor(p.locId, playerCat(p));
+  if (sub && waFilter === 'debt') price = subRemaining(sub);
   return String(tpl || '')
     .split('{الاسم}').join(p.name || '')
     .split('{المكان}').join(locName(p.locId))
@@ -1066,6 +1309,136 @@ function fallbackCopy(t, done) {
   ta.remove();
 }
 
+/* ================= زر الإضافة ================= */
+$('fab').addEventListener('click', () => {
+  switch (currentTab) {
+    case 'subs': openSubModal(); break;
+    case 'locs': openLocModal(); break;
+    default: openPlayerModal();
+  }
+});
+
+/* ================= النسخ الاحتياطي ================= */
+$('exportBtn').addEventListener('click', () => {
+  const blob = new Blob([JSON.stringify(db, null, 2)], { type: 'application/json' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'capitano-backup-' + todayStr() + '.json';
+  a.click();
+  URL.revokeObjectURL(a.href);
+  toast('اتنزلت النسخة الاحتياطية ⬇️');
+});
+
+$('importFile').addEventListener('change', e => {
+  const f = e.target.files[0];
+  if (!f) return;
+  const r = new FileReader();
+  r.onload = () => {
+    try {
+      const d = JSON.parse(r.result);
+      if (!d || !Array.isArray(d.players)) throw new Error('bad');
+      askConfirm('استيراد البيانات', 'هيتم استبدال البيانات الحالية بالنسخة المستوردة. متأكد؟', () => {
+        db = {
+          locations: d.locations || [],
+          players: d.players || [],
+          subs: d.subs || [],
+          attendance: d.attendance || {},
+          expenses: d.expenses || []
+        };
+        migrateDB(db);
+        saveDB();
+        renderAll();
+        toast('اتستورد البيانات ✅');
+      });
+    } catch (err) { toast('الملف مش صحيح ⚠️'); }
+  };
+  r.readAsText(f);
+  e.target.value = '';
+});
+
+$('wipeBtn').addEventListener('click', () => {
+  askConfirm('مسح كل البيانات', 'هيتمسح كل حاجة: اللعيبة والاشتراكات والأماكن والحضور والمصاريف. متأكد؟', () => {
+    db = { locations: [], players: [], subs: [], attendance: {}, expenses: [] };
+    saveDB();
+    renderAll();
+    toast('اتمسحت كل البيانات');
+  });
+});
+
+/* ================= بيانات تجريبية ================= */
+$('sampleBtn').addEventListener('click', () => {
+  askConfirm('بيانات تجريبية', 'هتتضاف أماكن ولعيبة واشتراكات وحضور ومصاريف تجريبية للتجربة (وهتفضل مع بياناتك). متأكد؟', () => {
+    const l1 = uid(), l2 = uid();
+    const today = todayStr();
+    db.locations.push(
+      { id: l1, name: 'صالة النجوم', address: 'شارع الشهيد', priceKids: 250, priceAdults: 350, days: ['السبت', 'الثلاثاء'], time: '18:00', notes: '' },
+      { id: l2, name: 'نادي الشباب', address: 'كورنيش دمياط', priceKids: 200, priceAdults: 300, days: ['الأحد', 'الأربعاء'], time: '19:00', notes: '' }
+    );
+    const mkP = (name, phone, g, age, w, nid, guard, loc, extra) => {
+      const p = Object.assign({ id: uid(), name, phone, gender: g, age, weight: w, nationalId: nid, guardian: guard, locId: loc, category: +age <= KIDS_MAX_AGE ? 'kids' : 'adults', notes: '', createdAt: today }, extra || {});
+      if (w) p.weights = [{ date: today, kg: w }];
+      db.players.push(p);
+      return p;
+    };
+    const p1 = mkP('أحمد سامي', '01012345678', 'ذكر', 17, 58, '30201012301543', '01098765432', l1, {
+      belts: [{ belt: 'أخضر', date: addDays(today, -90), note: '' }],
+      weights: [{ date: addDays(today, -60), kg: 57 }, { date: addDays(today, -30), kg: 57.5 }, { date: addDays(today, -7), kg: 58 }]
+    });
+    const p2 = mkP('محمود عادل', '01123456789', 'ذكر', 21, 70, '30005122301687', '01234567890', l1);
+    const p3 = mkP('يوسف النجار', '01234567890', 'ذكر', 15, 48, '', '01055544433', l2, {
+      belts: [{ belt: 'أصفر', date: addDays(today, -30), note: 'امتحان النادي' }]
+    });
+    const p4 = mkP('سلمى حسن', '01098761234', 'أنثى', 14, 52, '', '01144455566', l2);
+    const p5 = mkP('كريم مصطفى', '01555667788', 'ذكر', 25, 75, '29903052301998', '', l1);
+    const mkS = (p, months, start, price, paid, paidAmount) => {
+      const s = { id: uid(), playerId: p.id, months, start, end: addMonths(start, months), price, paid, paidAmount: paidAmount || 0, payments: paidAmount ? [{ date: start, amount: paidAmount }] : [] };
+      db.subs.push(s);
+      return s;
+    };
+    mkS(p1, 1, addDays(today, -25), 350, true);
+    mkS(p2, 3, addDays(today, -5), 1050, false, 300); // دفعة جزئية → مديونية 750
+    mkS(p3, 1, addDays(today, -3), 200, true);
+    mkS(p4, 1, addDays(today, -2), 200, true);
+    mkS(p5, 1, addDays(today, -80), 350, true); // منتهي
+    db.expenses.push(
+      { id: uid(), locId: l1, month: monthStr(), amount: 1500, label: 'إيجار صالة النجوم', date: monthStr() + '-01' },
+      { id: uid(), locId: l2, month: monthStr(), amount: 1200, label: 'إيجار نادي الشباب', date: monthStr() + '-01' }
+    );
+    [1, 3, 5].forEach(back => {
+      const d = addDays(today, -back);
+      db.attendance[d] = {};
+      db.attendance[d][l1] = { [p1.id]: 'present', [p2.id]: 'present', [p5.id]: 'absent' };
+      db.attendance[d][l2] = { [p3.id]: 'present', [p4.id]: back === 3 ? 'absent' : 'present' };
+    });
+    saveDB();
+    renderAll();
+    toast('اتسجلت البيانات التجريبية 🥊');
+  });
+});
+
+/* ================= عام ================= */
+function renderAll() {
+  renderHome();
+  renderPlayers();
+  renderSubs();
+  renderAtt();
+  renderLocs();
+  renderReports();
+}
+
+function init() {
+  const now = new Date();
+  $('todayLabel').textContent = DAYS_AR[now.getDay()] + ' ' + now.getDate() + ' ' + MONTHS_AR[now.getMonth()];
+  document.querySelectorAll('.bottom-nav button').forEach(b => b.addEventListener('click', () => switchTab(b.dataset.tab)));
+  $('reportMonth').value = monthStr();
+  $('attDate').value = todayStr();
+  cleanupLegacyCloud();
+  initAuthUI();
+  applyGate();
+  renderAll();
+  switchTab('home');
+}
+
 /* ================= قفل التطبيق برمز دخول ================= */
 const AUTH_KEY = 'capitano_auth_v1';
 const KEEP_KEY = 'capitano_keep_login';
@@ -1085,7 +1458,6 @@ function b64(bytes) {
 }
 function u8(str) { return Uint8Array.from(atob(str), c => c.charCodeAt(0)); }
 
-// بصمة الرمز: PBKDF2 (60000 دورة) لو المتصفح بتأمين، ولو لا fallback مبسط
 async function pinHash(pin, saltB64, algo) {
   const salt = u8(saltB64);
   if (typeof crypto !== 'undefined' && crypto.subtle && algo !== 'weak') {
@@ -1183,7 +1555,7 @@ function doReset() {
   localStorage.removeItem(AUTH_KEY);
   localStorage.removeItem(KEEP_KEY);
   sessionStorage.removeItem(SESSION_KEY);
-  db = { locations: [], players: [], subs: [], attendance: {} };
+  db = { locations: [], players: [], subs: [], attendance: {}, expenses: [] };
   saveDB();
   renderAll();
   applyGate();
@@ -1230,112 +1602,4 @@ function initAuthUI() {
   $('changePinBtn').addEventListener('click', doChangePin);
 }
 
-/* ================= النسخ الاحتياطي ================= */
-$('exportBtn').addEventListener('click', () => {
-  const blob = new Blob([JSON.stringify(db, null, 2)], { type: 'application/json' });
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(blob);
-  a.download = 'capitano-backup-' + todayStr() + '.json';
-  a.click();
-  URL.revokeObjectURL(a.href);
-  toast('اتنزلت النسخة الاحتياطية ⬇️');
-});
-
-$('importFile').addEventListener('change', e => {
-  const f = e.target.files[0];
-  if (!f) return;
-  const r = new FileReader();
-  r.onload = () => {
-    try {
-      const d = JSON.parse(r.result);
-      if (!d || !Array.isArray(d.players)) throw new Error('bad');
-      askConfirm('استيراد البيانات', 'هيتم استبدال البيانات الحالية بالنسخة المستوردة. متأكد؟', () => {
-        db = {
-          locations: d.locations || [],
-          players: d.players || [],
-          subs: d.subs || [],
-          attendance: d.attendance || {}
-        };
-        migrateDB(db);
-        saveDB();
-        renderAll();
-        toast('اتستورد البيانات ✅');
-      });
-    } catch (err) { toast('الملف مش صحيح ⚠️'); }
-  };
-  r.readAsText(f);
-  e.target.value = '';
-});
-
-$('wipeBtn').addEventListener('click', () => {
-  askConfirm('مسح كل البيانات', 'هيتمسح كل حاجة: اللعيبة والاشتراكات والأماكن والحضور. متأكد؟', () => {
-    db = { locations: [], players: [], subs: [], attendance: {} };
-    saveDB();
-    renderAll();
-    toast('اتمسحت كل البيانات');
-  });
-});
-
-/* ================= بيانات تجريبية ================= */
-$('sampleBtn').addEventListener('click', () => {
-  askConfirm('بيانات تجريبية', 'هتتضاف أماكن ولعيبة واشتراكات وحضور تجريبي للتجربة (وهتفضل مع بياناتك). متأكد؟', () => {
-    const l1 = uid(), l2 = uid();
-    const today = todayStr();
-    db.locations.push(
-      { id: l1, name: 'صالة النجوم', address: 'شارع الشهيد', priceKids: 250, priceAdults: 350, notes: 'السبت والثلاثاء 6 مساءً' },
-      { id: l2, name: 'نادي الشباب', address: 'كورنيش دمياط', priceKids: 200, priceAdults: 300, notes: 'الأحد والأربعاء 7 مساءً' }
-    );
-    const mkP = (name, phone, g, age, w, nid, guard, loc) => {
-      const p = { id: uid(), name, phone, gender: g, age, weight: w, nationalId: nid, guardian: guard, locId: loc, category: +age <= KIDS_MAX_AGE ? 'kids' : 'adults', notes: '', createdAt: today };
-      db.players.push(p);
-      return p;
-    };
-    const p1 = mkP('أحمد سامي', '01012345678', 'ذكر', 17, 58, '30201012301543', '01098765432', l1);
-    const p2 = mkP('محمود عادل', '01123456789', 'ذكر', 21, 70, '30005122301687', '01234567890', l1);
-    const p3 = mkP('يوسف النجار', '01234567890', 'ذكر', 15, 48, '', '01055544433', l2);
-    const p4 = mkP('سلمى حسن', '01098761234', 'أنثى', 14, 52, '', '01144455566', l2);
-    const p5 = mkP('كريم مصطفى', '01555667788', 'ذكر', 25, 75, '29903052301998', '', l1);
-    const mkS = (p, months, start, price, paid) => {
-      db.subs.push({ id: uid(), playerId: p.id, months, start, end: addMonths(start, months), price, paid });
-    };
-    mkS(p1, 1, addDays(today, -25), 350, true);
-    mkS(p2, 3, addDays(today, -5), 1050, false);
-    mkS(p3, 1, addDays(today, -3), 200, true);   // طفل — نادي الشباب
-    mkS(p4, 1, addDays(today, -2), 200, true);   // طفلة — نادي الشباب
-    mkS(p5, 1, addDays(today, -80), 350, true);  // منتهي
-    // حضور آخر 3 تدريبات
-    [1, 3, 5].forEach(back => {
-      const d = addDays(today, -back);
-      db.attendance[d] = {};
-      db.attendance[d][l1] = { [p1.id]: 'present', [p2.id]: 'present', [p5.id]: 'absent' };
-      db.attendance[d][l2] = { [p3.id]: 'present', [p4.id]: back === 3 ? 'absent' : 'present' };
-    });
-    saveDB();
-    renderAll();
-    toast('اتسجلت البيانات التجريبية 🥊');
-  });
-});
-
-/* ================= عام ================= */
-function renderAll() {
-  renderHome();
-  renderPlayers();
-  renderSubs();
-  renderAtt();
-  renderLocs();
-  renderReports();
-}
-
-function init() {
-  const now = new Date();
-  $('todayLabel').textContent = DAYS_AR[now.getDay()] + ' ' + now.getDate() + ' ' + MONTHS_AR[now.getMonth()];
-  document.querySelectorAll('.bottom-nav button').forEach(b => b.addEventListener('click', () => switchTab(b.dataset.tab)));
-  $('reportMonth').value = monthStr();
-  $('attDate').value = todayStr();
-  cleanupLegacyCloud();
-  initAuthUI();
-  applyGate();
-  renderAll();
-  switchTab('home');
-}
 init();

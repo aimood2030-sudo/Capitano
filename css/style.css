@@ -225,6 +225,7 @@ h3 { font-size: 1.02rem; font-weight: 800; }
 
 .modal label, .att-controls label { display: block; font-size: .85rem; font-weight: 700; color: var(--muted); margin-bottom: 12px; }
 .modal input[type="text"], .modal input[type="tel"], .modal input[type="number"], .modal input[type="date"],
+.modal input[type="month"], .modal input[type="time"], .modal input[type="password"],
 .modal select, .modal textarea,
 .att-controls select, .att-controls input[type="date"], .att-controls input[type="month"] {
   width: 100%; margin-top: 6px; padding: 12px 14px;
@@ -355,6 +356,28 @@ h3 { font-size: 1.02rem; font-weight: 800; }
   border-radius: 12px; outline: none; color: var(--text);
 }
 .sec-card input:focus { border-color: var(--accent); }
+
+/* ===== جدول الأسبوع ===== */
+.week-row {
+  display: flex; gap: 10px; align-items: flex-start;
+  background: var(--card); border: 1px solid var(--line);
+  border-radius: 12px; padding: 10px 12px; margin-bottom: 8px;
+}
+.week-row.today { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.week-day { width: 78px; flex-shrink: 0; font-weight: 800; font-size: .9rem; padding-top: 2px; }
+.week-row.today .week-day { color: var(--accent); }
+.week-items { flex: 1; min-width: 0; }
+.week-items .pc-meta + .pc-meta { margin-top: 4px; }
+
+/* ===== رسم الوزن ===== */
+.spark { width: 100%; height: 48px; display: block; margin: 6px 0 2px; }
+.wt-row { display: flex; align-items: center; gap: 10px; padding: 6px 0; border-bottom: 1px dashed var(--line); }
+.wt-row:last-child { border-bottom: none; }
+.belt-chip {
+  display: inline-flex; align-items: center; gap: 6px;
+  padding: 3px 12px; border-radius: 999px;
+  font-size: .75rem; font-weight: 800;
+}
 
 /* ===== حالات فارغة ===== */
 .empty {
