@@ -38,14 +38,18 @@ function loadDB() {
       d.subs = d.subs || [];
       d.attendance = d.attendance || {};
       d.expenses = d.expenses || [];
+      d.parentLinks = d.parentLinks || {};
       if (migrateDB(d)) localStorage.setItem(DB_KEY, JSON.stringify(d));
       return d;
     }
   } catch (e) { console.warn('DB load failed', e); }
-  return { locations: [], players: [], subs: [], attendance: {}, expenses: [] };
+  return { locations: [], players: [], subs: [], attendance: {}, expenses: [], parentLinks: {} };
 }
 let db = loadDB();
-function saveDB() { localStorage.setItem(DB_KEY, JSON.stringify(db)); }
+function saveDB(opts) {
+  localStorage.setItem(DB_KEY, JSON.stringify(db));
+  if (!(opts && opts.skipSync)) scheduleSync();
+}
 
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 const $ = id => document.getElementById(id);
@@ -146,7 +150,7 @@ document.querySelectorAll('.modal').forEach(m => m.addEventListener('click', e =
 
 /* ---------- التبويبات ---------- */
 let currentTab = 'home';
-const TAB_RENDER = { home: renderHome, players: renderPlayers, subs: renderSubs, att: renderAtt, locs: renderLocs, reports: renderReports };
+const TAB_RENDER = { home: renderHome, players: renderPlayers, subs: renderSubs, att: renderAtt, locs: renderLocs, reports: renderReports, settings: () => renderSyncCard() };
 function switchTab(name) {
   currentTab = name;
   document.querySelectorAll('.tab').forEach(s => s.classList.remove('active'));
@@ -643,6 +647,7 @@ function openDetail(pid) {
       ${wts.slice(-6).reverse().map(w => `<div class="wt-row"><span>⚖️ <b>${w.kg}</b> كجم</span><span class="muted small" style="margin-right:auto">${fmtDate(w.date)}</span></div>`).join('')}` : ''}
     ${blts.length ? `<h3 style="margin:12px 0 4px">ترقيات الأحزمة</h3>
       ${blts.slice().reverse().map(b => `<div class="wt-row">${beltChip(b.belt)}<span class="muted small" style="margin-right:auto">${fmtDate(b.date)}${b.note ? ' • ' + esc(b.note) : ''}</span></div>`).join('')}` : ''}
+    ${syncIsOwner() && parentTokenOf(p.id) ? `<div class="pc-meta" style="margin-top:8px">🔗 لينك الأهل: <span dir="ltr" style="word-break:break-all">${esc(parentURL(p.id))}</span></div>` : ''}
     <h3 style="margin:12px 0 8px">الاشتراكات</h3>
     ${subs.length ? subs.map(s => {
       const ss = subStatus(s);
@@ -663,6 +668,7 @@ function openDetail(pid) {
       <button class="btn btn-ghost" data-wbtn>⚖️ وزن</button>
       <button class="btn btn-ghost" data-bbtn>🥋 ترقية</button>
       <button class="btn btn-ghost" data-edit="${p.id}">✏️ تعديل</button>
+      ${syncIsOwner() ? `<button class="btn btn-ghost" data-plink="1">🔗 لينك الأهل</button>` : ''}
       <button class="btn btn-primary" data-addsub="${p.id}">+ اشتراك</button>
       <button class="btn btn-danger-ghost" data-delp="${p.id}">حذف اللاعب</button>
     </div>`;
@@ -675,6 +681,17 @@ function openDetail(pid) {
     $('wKg').value = p.weight || '';
     $('wDate').value = todayStr();
     openModal('weightModal');
+  });
+  const plinkBtn = body.querySelector('[data-plink]');
+  if (plinkBtn) plinkBtn.addEventListener('click', () => {
+    if (!parentTokenOf(p.id)) {
+      db.parentLinks[p.id] = makeParentToken();
+      saveDB();
+      toast('اتعمل لينك الأهل — انسخه وابعته 💬');
+    } else {
+      toast('اللينك موجود تحت — انسخه وابعته 💬');
+    }
+    openDetail(p.id);
   });
   body.querySelector('[data-bbtn]').addEventListener('click', () => {
     $('bPid').value = p.id;
@@ -1268,6 +1285,7 @@ function renderReports() {
   body.innerHTML = `
     <div class="stats-grid">
       <div class="stat-card accent"><div class="num">${monthSubs.length}</div><div class="lbl">اشتراكات جديدة</div></div>
+      ${syncIsOwner() ? `
       <div class="stat-card green"><div class="num">${rev.toLocaleString('en')}</div><div class="lbl">إجمالي الإيراد (ج)</div></div>
       <div class="stat-card green"><div class="num">${collected.toLocaleString('en')}</div><div class="lbl">المحصّل (ج)</div></div>
       <div class="stat-card red"><div class="num">${uncollected.toLocaleString('en')}</div><div class="lbl">لسه محصّلش (ج)</div></div>
@@ -1275,12 +1293,13 @@ function renderReports() {
       <div class="stat-card ${net >= 0 ? 'green' : 'red'}"><div class="num">${net.toLocaleString('en')}</div><div class="lbl">صافي الربح (ج)</div></div>
       <div class="stat-card orange"><div class="num">${kidsRev.toLocaleString('en')}</div><div class="lbl">إيراد الأطفال (ج)</div></div>
       <div class="stat-card accent"><div class="num">${adultsRev.toLocaleString('en')}</div><div class="lbl">إيراد الكبار (ج)</div></div>
+      ` : ''}
       <div class="stat-card accent"><div class="num">${attRate === null ? '—' : attRate + '%'}</div><div class="lbl">نسبة الحضور</div></div>
       <div class="stat-card"><div class="num">${pres}<span class="muted" style="font-size:1rem">/${tot}</span></div><div class="lbl">حضور من إجمالي</div></div>
     </div>
 
-    <h2 class="section-title">اتجاه الإيراد — آخر 6 شهور</h2>
-    <div class="card">${revenueTrendSVG()}</div>
+    ${syncIsOwner() ? `<h2 class="section-title">اتجاه الإيراد — آخر 6 شهور</h2>
+    <div class="card">${revenueTrendSVG()}</div>` : ''}
 
     <div class="title-row">
       <h2 class="section-title">الإيراد والمصاريف لكل مكان</h2>
@@ -1656,8 +1675,260 @@ function init() {
     initAuthUI();
     applyGate();
   }
+  applyRoleUI();
   renderAll();
   switchTab('home');
+  if (syncOn()) {
+    syncPull(true).then(() => { syncListen(); renderSyncCard(); });
+  }
+}
+
+/* ================= المزامنة بين الأجهزة ☁️ ================= */
+/* الجهاز بتاع الكابتن هو المرجع: أي تعديل عنده بيدفع للسيرفر، وباقي الأجهزة بتسحب. */
+const SYNC_KEY = 'capitano_sync_v1';
+let syncCfg = null;
+try { syncCfg = JSON.parse(localStorage.getItem(SYNC_KEY) || 'null'); } catch (e) { syncCfg = null; }
+let syncPushTimer = null;
+let syncEs = null;
+let syncPulling = false;
+
+function syncSaveCfg() {
+  if (syncCfg) localStorage.setItem(SYNC_KEY, JSON.stringify(syncCfg));
+  else localStorage.removeItem(SYNC_KEY);
+}
+function syncOn() { return !!(syncCfg && syncCfg.url && syncCfg.token); }
+function syncCanWrite() { return syncOn() && (syncCfg.role === 'owner' || syncCfg.role === 'coach'); }
+function syncIsOwner() { return !syncOn() || syncCfg.role === 'owner'; }
+function syncBase() {
+  if (syncCfg && syncCfg.url) return String(syncCfg.url).replace(/\/+$/, '');
+  return location.protocol.startsWith('http') ? location.origin.replace(/\/+$/, '') : '';
+}
+function syncApi(path, opts) {
+  opts = opts || {};
+  opts.headers = Object.assign({}, opts.headers, syncOn() ? { Authorization: 'Bearer ' + syncCfg.token } : {});
+  return fetch(syncBase() + path, opts);
+}
+
+/* صلاحيات المالك: المدرب المساعد مش بيشوف الفلوس ولا الإعدادات */
+function applyRoleUI() {
+  const coach = syncOn() && syncCfg.role !== 'owner';
+  document.querySelectorAll('[data-tab="settings"], [data-tab="reports"]').forEach(b => {
+    if (b) b.style.display = coach ? 'none' : '';
+  });
+}
+
+async function syncPush() {
+  if (!syncCanWrite()) return;
+  try {
+    const r = await syncApi('/api/db', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ baseRev: db._rev || 0, data: db })
+    });
+    if (r.status === 409) {
+      // السيرفر شايف نسخة أحدث — جهاز الكابتن هو المرجع: ناخد رقم المراجعة وندفع تاني
+      const j = await r.json().catch(() => ({}));
+      db._rev = j.currentRev || ((db._rev || 0) + 1);
+      return syncPush();
+    }
+    if (r.ok) {
+      const j = await r.json();
+      db._rev = j.rev;
+      syncCfg.lastSync = new Date().toISOString();
+      syncSaveCfg();
+      renderSyncCard();
+    }
+  } catch (e) { /* أوفلاين — هنجرب مع أول تعديل جاي */ }
+}
+
+function scheduleSync() {
+  if (!syncCanWrite()) return;
+  clearTimeout(syncPushTimer);
+  syncPushTimer = setTimeout(syncPush, 1200);
+}
+
+async function syncPull(silent) {
+  if (!syncOn() || syncPulling) return;
+  syncPulling = true;
+  try {
+    const r = await syncApi('/api/db');
+    if (r.status === 401) {
+      try { if (syncEs) syncEs.close(); } catch (e) {}
+      syncEs = null;
+      syncCfg = null;
+      syncSaveCfg();
+      applyRoleUI();
+      renderSyncCard();
+      toast('جلسة المزامنة انتهت — اربط الجهاز تاني');
+      return;
+    }
+    const j = await r.json();
+    if (j.data) {
+      if ((db._rev || 0) < j.rev) {
+        db = j.data;
+        db.parentLinks = db.parentLinks || {};
+        db._rev = j.rev;
+        saveDB({ skipSync: true });
+        renderAll();
+        if (!silent) toast('اتحدّثت البيانات من السحابة ☁️');
+      } else if ((db._rev || 0) > j.rev) {
+        return syncPush(); // الجهاز ده أحدث — يدفع نسخته
+      }
+    } else if (syncCanWrite() && db.players.length) {
+      return syncPush(); // السيرفر لسه فاضي — أول جهاز يدفع نسخته
+    }
+    if (syncCfg) { syncCfg.lastSync = new Date().toISOString(); syncSaveCfg(); }
+    renderSyncCard();
+  } catch (e) {
+    if (!silent) toast('مش قادر أوصل للسيرفر');
+  } finally {
+    syncPulling = false;
+  }
+}
+
+function syncListen() {
+  if (!syncOn() || syncEs) return;
+  try {
+    syncEs = new EventSource(syncBase() + '/api/events');
+    syncEs.onmessage = m => {
+      try {
+        const j = JSON.parse(m.data);
+        if (j.type === 'changed' && j.rev > (db._rev || 0)) syncPull(true);
+      } catch (e) {}
+    };
+  } catch (e) { syncEs = null; }
+}
+
+/* لينك الأهل */
+function parentTokenOf(pid) { return (db.parentLinks || {})[pid] || null; }
+function makeParentToken() {
+  try {
+    const a = new Uint8Array(10);
+    crypto.getRandomValues(a);
+    return Array.from(a).map(b => b.toString(16).padStart(2, '0')).join('');
+  } catch (e) { return 'p' + uid() + Math.random().toString(36).slice(2, 8); }
+}
+function parentURL(pid) {
+  const t = parentTokenOf(pid);
+  if (!t) return null;
+  return syncBase() + '/parent/' + t;
+}
+
+/* كارت المزامنة في الإعدادات */
+function renderSyncCard() {
+  const body = $('syncBody');
+  if (!body) return;
+  if (syncOn()) {
+    const roleLbl = syncCfg.role === 'owner' ? 'مالك 👑' : 'مدرب مساعد 🥊';
+    const last = syncCfg.lastSync ? new Date(syncCfg.lastSync).toLocaleString('ar-EG') : 'لسه';
+    body.innerHTML = `
+      <div class="sync-status"><span class="sync-dot on"></span> متصل — ${esc(syncCfg.username)} (${roleLbl})</div>
+      <p class="muted small">آخر مزامنة: ${esc(last)} • المراجعة ${db._rev || 0}</p>
+      <div class="btn-row">
+        <button class="btn btn-ghost btn-sm" id="syncNowBtn">🔄 مزامنة دلوقتي</button>
+        <button class="btn btn-danger-ghost btn-sm" id="syncOffBtn">فصل الجهاز</button>
+      </div>
+      <div id="syncOwnerArea" style="margin-top:10px"></div>`;
+    $('syncNowBtn').addEventListener('click', async () => {
+      await syncPull(false);
+      syncPush();
+      toast('اتعملت مزامنة ☁️');
+    });
+    $('syncOffBtn').addEventListener('click', () => askConfirm('فصل المزامنة', 'الجهاز ده هيفضل شغال بالبيانات اللي عنده بس، ومش هيتحدث من باقي الأجهزة. متأكد؟', () => {
+      try { if (syncEs) syncEs.close(); } catch (e) {}
+      syncEs = null;
+      syncCfg = null;
+      syncSaveCfg();
+      applyRoleUI();
+      renderSyncCard();
+      toast('اتفصلت المزامنة');
+    }));
+    // المالك بس: إدارة حسابات المدربين المساعدين
+    if (syncCfg.role === 'owner') {
+      const area = $('syncOwnerArea');
+      fetch(syncBase() + '/api/accounts', { headers: { Authorization: 'Bearer ' + syncCfg.token } })
+        .then(r => r.json())
+        .then(j => {
+          const list = (j.accounts || []).filter(a => a.role !== 'owner');
+          area.innerHTML = `
+            <h3 style="margin:0 0 6px;font-size:.9rem">المدربين المساعدين</h3>
+            ${list.length ? list.map(a => `<div class="wt-row"><span>🥊 ${esc(a.username)}</span><button class="btn-link" data-delacc="${esc(a.username)}">شيل</button></div>`).join('') : '<p class="muted small">لسه مفيش — ضيف حساب لمدرب يساعدك في الحضور والاشتراكات (مش هيشوف الفلوس ولا الإعدادات).</p>'}
+            <div class="btn-row" style="margin-top:6px">
+              <input id="coachUser" placeholder="اسم المدرب" dir="ltr" style="text-align:left;flex:1">
+              <input id="coachPass" placeholder="كلمة سر (4+)" type="password" dir="ltr" style="text-align:left;flex:1">
+              <button class="btn btn-primary btn-sm" id="coachAddBtn">➕ ضيف</button>
+            </div>
+            <p class="muted small" id="coachMsg"></p>`;
+          area.querySelectorAll('[data-delacc]').forEach(b => b.addEventListener('click', () => {
+            fetch(syncBase() + '/api/accounts?username=' + encodeURIComponent(b.dataset.delacc), {
+              method: 'DELETE', headers: { Authorization: 'Bearer ' + syncCfg.token }
+            }).then(r => r.json()).then(j => {
+              if (j.ok) { toast('اتشال الحساب'); renderSyncCard(); }
+              else toast(j.error || 'حصلت مشكلة');
+            }).catch(() => toast('مش قادر أوصل للسيرفر'));
+          }));
+          $('coachAddBtn').addEventListener('click', () => {
+            const cu = $('coachUser').value.trim(), cp = $('coachPass').value;
+            if (!cu || !cp) { $('coachMsg').textContent = 'كمّل الاسم وكلمة السر'; return; }
+            fetch(syncBase() + '/api/accounts', {
+              method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + syncCfg.token },
+              body: JSON.stringify({ username: cu, password: cp })
+            }).then(r => r.json()).then(j => {
+              if (j.ok) { toast('اتضاف حساب المدرب 🥊'); renderSyncCard(); }
+              else $('coachMsg').textContent = j.error || 'حصلت مشكلة';
+            }).catch(() => { $('coachMsg').textContent = 'مش قادر أوصل للسيرفر'; });
+          });
+        })
+        .catch(() => {});
+    }
+    return;
+  }
+  const base = (location.protocol.startsWith('http') ? location.origin : '');
+  body.innerHTML = `
+    <p class="muted small">اربط الجهاز ده بحساب السيرفر: نفس الحساب على أي تليفون هيلاقي نفس البيانات، وأي تعديل بيروح لكل الأجهزة.</p>
+    <label>عنوان السيرفر<input id="syncUrl" dir="ltr" style="text-align:left" placeholder="https://capitano.example.com"></label>
+    <label>اسم المستخدم<input id="syncUser" dir="ltr" style="text-align:left" autocomplete="username"></label>
+    <label>كلمة السر<input id="syncPass" type="password" dir="ltr" style="text-align:left" autocomplete="current-password"></label>
+    <div id="syncSetupExtra" style="display:none">
+      <label>تأكيد كلمة السر<input id="syncPass2" type="password" dir="ltr" style="text-align:left"></label>
+      <p class="muted small">أول تشغيل للسيرفر: الحساب اللي هتعمله هنا هو حساب المالك 👑 (هو اللي بيقدر يضيف حسابات باقي المدربين لاحقاً).</p>
+    </div>
+    <button class="btn btn-primary btn-block" id="syncLoginBtn">🔗 ربط الجهاز</button>
+    <p class="muted small" id="syncMsg"></p>`;
+  if (base) $('syncUrl').value = base;
+  $('syncLoginBtn').addEventListener('click', async () => {
+    const url = $('syncUrl').value.trim().replace(/\/+$/, '');
+    const username = $('syncUser').value.trim();
+    const password = $('syncPass').value;
+    const msg = $('syncMsg');
+    if (!url || !username || !password) { msg.textContent = 'كمّل البيانات الأول'; return; }
+    msg.textContent = 'جاري الاتصال...';
+    try {
+      const h = await fetch(url + '/api/health').then(r => r.json());
+      const isSetup = !h.hasOwner;
+      if (isSetup) {
+        const p2 = $('syncPass2') ? $('syncPass2').value : '';
+        if (p2 !== password) { msg.textContent = 'التأكيد مش مطابق لكلمة السر'; return; }
+      }
+      const r = await fetch(url + (isSetup ? '/api/setup' : '/api/login'), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ username, password })
+      });
+      const j = await r.json();
+      if (!r.ok) { msg.textContent = j.error || 'حصلت مشكلة'; return; }
+      syncCfg = { url, username: j.username, token: j.token, role: j.role, lastSync: null };
+      syncSaveCfg();
+      applyRoleUI();
+      await syncPull(true);
+      syncListen();
+      toast('اتربط الجهاز ☁️ ' + (j.role === 'owner' ? '(مالك 👑)' : '(مدرب مساعد 🥊)'));
+      renderAll();
+      renderSyncCard();
+    } catch (e) {
+      msg.textContent = 'مش قادر أوصل للسيرفر — راجع العنوان';
+    }
+  });
 }
 
 /* ================= قفل التطبيق برمز دخول ================= */

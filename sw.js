@@ -1,5 +1,5 @@
 /* Capitano — Service Worker للعمل بدون إنترنت */
-const CACHE = 'capitano-v13';
+const CACHE = 'capitano-v14';
 const ASSETS = [
   './',
   'index.html',
@@ -25,6 +25,9 @@ self.addEventListener('activate', (e) => {
 
 self.addEventListener('fetch', (e) => {
   if (e.request.method !== 'GET') return;
+  // API السيرفر وبوابة الأهل: شبكة بس — ممنوع الكاش نهائياً
+  const url = new URL(e.request.url);
+  if (url.pathname.startsWith('/api/') || url.pathname.startsWith('/parent/')) return;
   // صفحة التطبيق: نت أولاً عشان التحديثات توصل فوراً، والكاش احتياطي للأوف لاين
   if (e.request.mode === 'navigate') {
     e.respondWith(

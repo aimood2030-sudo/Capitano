@@ -433,6 +433,11 @@ h3 { font-size: 1.02rem; font-weight: 800; }
 .att-badge.yellow { background: rgba(241,196,15,.16); color: #f1c40f; }
 button.att-badge { cursor: pointer; }
 
+/* ===== المزامنة ===== */
+.sync-status { display: flex; align-items: center; gap: 8px; font-weight: 800; font-size: .9rem; }
+.sync-dot { width: 10px; height: 10px; border-radius: 50%; background: #666; display: inline-block; flex: none; }
+.sync-dot.on { background: #2ecc71; box-shadow: 0 0 8px rgba(46,204,113,.6); }
+
 /* ===== حالات فارغة ===== */
 .empty {
   text-align: center; padding: 40px 20px;
