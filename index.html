@@ -40,7 +40,10 @@
     <h2 class="section-title">اللعيبة حسب المكان</h2>
     <div id="locCounts"></div>
 
-    <h2 class="section-title">اشتراكات بتنتهي قريباً</h2>
+    <div class="title-row">
+      <h2 class="section-title">اشتراكات بتنتهي قريباً</h2>
+      <button class="btn btn-ghost btn-sm" id="waBulkBtn">💬 رسائل تجديد</button>
+    </div>
     <div id="soonList"></div>
 
     <h2 class="section-title">النسخ الاحتياطي</h2>
@@ -69,6 +72,9 @@
 
   <!-- ===== الاشتراكات ===== -->
   <section id="tab-subs" class="tab">
+    <div class="toolbar">
+      <button class="btn btn-ghost btn-block" id="waBulkBtn2">💬 رسائل واتساب للتجديدات والتحصيل</button>
+    </div>
     <div class="chips" id="subChips"></div>
     <div id="subsList"></div>
   </section>
@@ -275,6 +281,22 @@
       <button class="icon-btn" data-close="detailModal">✕</button>
     </div>
     <div id="detailBody"></div>
+  </div>
+</div>
+
+<!-- ===== مودال الواتساب الجماعي ===== -->
+<div class="modal" id="waModal">
+  <div class="modal-box">
+    <div class="modal-head">
+      <h3>واتساب جماعي</h3>
+      <button class="icon-btn" data-close="waModal">✕</button>
+    </div>
+    <div class="chips" id="waChips"></div>
+    <label>نص الرسالة — استخدم {الاسم} {المكان} {التاريخ} {المبلغ}
+      <textarea id="waTemplate" rows="3"></textarea>
+    </label>
+    <div id="waList"></div>
+    <p class="muted small">الواتساب بيفتح محادثة واحدة في المرة — دوس "إرسال" لكل واحد على حدة.</p>
   </div>
 </div>
 

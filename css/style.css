@@ -301,6 +301,20 @@ h3 { font-size: 1.02rem; font-weight: 800; }
   font-size: .8rem; font-weight: 900; color: var(--accent);
 }
 
+/* ===== صف العنوان مع زر ===== */
+.title-row { display: flex; align-items: center; justify-content: space-between; margin: 22px 4px 10px; gap: 8px; }
+.title-row .section-title { margin: 0; }
+
+/* ===== الواتساب الجماعي ===== */
+.wa-row .pc-top h3 { font-size: .95rem; }
+.wa-msg {
+  background: var(--card-2); border: 1px solid var(--line);
+  border-radius: 12px; padding: 10px 12px; margin-top: 8px;
+  font-size: .85rem; line-height: 1.7; word-break: break-word;
+}
+.att-bulk { margin: 0 0 10px; }
+.att-bulk .btn { flex: 0 0 auto; }
+
 /* ===== حالات فارغة ===== */
 .empty {
   text-align: center; padding: 40px 20px;

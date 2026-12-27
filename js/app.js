@@ -666,6 +666,10 @@ function renderAttBody() {
       <div class="sum-box red"><div class="n">${abs}</div><div class="t">غايب</div></div>
       <div class="sum-box accent"><div class="n">${players.length - pres - abs}</div><div class="t">لسه متسجلش</div></div>
     </div>
+    <div class="btn-row att-bulk">
+      <button class="btn btn-ghost btn-sm" id="attAllBtn">✅ حاضر الكل</button>
+      <button class="btn btn-ghost btn-sm" id="attClearBtn">🗑️ مسح تسجيل اليوم</button>
+    </div>
     ${players.map(p => {
       const v = rec[p.id] || '';
       return `<div class="att-row">
@@ -676,7 +680,41 @@ function renderAttBody() {
           <button class="${v === 'absent' ? 'on-absent' : ''}" data-v="absent">غايب</button>
         </div>
       </div>`;
-    }).join('')}`;
+    }).join('')}
+    ${(() => {
+      // تبليغ أهالي الغايبين
+      const absWithPhone = players.filter(p => rec[p.id] === 'absent' && normPhone(p.guardian || p.phone));
+      if (!absWithPhone.length) return '';
+      return `<h2 class="section-title">تبليغ أهالي الغايبين (${absWithPhone.length})</h2>` +
+        absWithPhone.map(p => {
+          const phone = p.guardian || p.phone;
+          const who = p.guardian ? 'ولي الأمر' : 'اللاعب';
+          const msg = `أهلاً 👋 نبّهكم إن ${p.name} كان غايب عن تدريب النهارده في ${locName(locId)} (${dayNameAr(date)} ${fmtDate(date)}). ياريت نلتزم الحضور 💪`;
+          const wa = waLink(phone, msg);
+          return `<div class="card" style="padding:10px 14px">
+            <div class="hist-row">
+              <div class="avatar">${esc((p.name || '؟').charAt(0))}</div>
+              <div class="hist-main"><h3 style="font-size:.95rem">${esc(p.name)}</h3><div class="pc-meta">${who}: ${esc(phone)}</div></div>
+              <a class="btn btn-ghost btn-sm" href="${wa}" target="_blank" rel="noopener">💬 بلّغ</a>
+            </div>
+          </div>`;
+        }).join('');
+    })()}`;
+
+  box.querySelector('#attAllBtn').addEventListener('click', () => {
+    db.attendance[date] = db.attendance[date] || {};
+    const recAll = db.attendance[date][locId] = db.attendance[date][locId] || {};
+    players.forEach(p => recAll[p.id] = 'present');
+    saveDB();
+    renderAttBody(); renderAttHistory();
+    toast('اتسجل حضور الكل ✅');
+  });
+  box.querySelector('#attClearBtn').addEventListener('click', () => {
+    if (db.attendance[date]) delete db.attendance[date][locId];
+    saveDB();
+    renderAttBody(); renderAttHistory();
+    toast('اتمسح تسجيل اليوم');
+  });
 
   box.querySelectorAll('.att-toggle').forEach(tg => {
     tg.querySelectorAll('button').forEach(btn => btn.addEventListener('click', () => {
@@ -900,6 +938,133 @@ $('fab').addEventListener('click', () => {
     default: openPlayerModal();
   }
 });
+
+/* ================= الواتساب الجماعي ================= */
+let waFilter = 'soon';
+let waRecipients = [];
+
+const WA_FILTERS = [
+  { key: 'soon', lbl: 'بينتهوا قريب' },
+  { key: 'expired', lbl: 'منتهية' },
+  { key: 'unpaid', lbl: 'مش مدفوعة' },
+  { key: 'all', lbl: 'كل اللعيبة' }
+];
+
+const WA_TEMPLATES = {
+  soon: 'أهلاً {الاسم} 🥊 اشتراكك في {المكان} بينتهي يوم {التاريخ}. المبلغ {المبلغ} جنيه. ياريت تجدد عشان نكمل مع بعض 💪',
+  expired: 'أهلاً {الاسم} 🥊 اشتراكك في {المكان} انتهى يوم {التاريخ}. اجهز نفسك وارجع كمّل معانا — التجديد {المبلغ} جنيه 💪',
+  unpaid: 'أهلاً {الاسم} 🥊 فضلك بتذكير بمبلغ اشتراك {المكان} — {المبلغ} جنيه. ممكن نتساكن في أقرب تدريب؟ 🙏',
+  all: 'أهلاً {الاسم} 🥊 منتظرينك في تدريب {المكان}. نورت 💪'
+};
+
+// بناء قايمة المستلمين حسب الفلتر: لكل لاعب أشتراكه الأنسب
+function waBuildRecipients() {
+  const today = todayStr();
+  const map = new Map();
+  db.players.forEach(p => map.set(p.id, { p, sub: null }));
+  db.subs.forEach(s => {
+    const e = map.get(s.playerId);
+    if (!e) return;
+    if (waFilter === 'unpaid') {
+      if (!s.paid && (!e.sub || s.end > e.sub.end)) e.sub = s;
+    } else if (waFilter === 'expired') {
+      if (daysBetween(today, s.end) < 0 && (!e.sub || s.end > e.sub.end)) e.sub = s;
+    } else if (waFilter === 'soon') {
+      const d = daysBetween(today, s.end);
+      if (d >= 0 && d <= 7 && (!e.sub || s.end < e.sub.end)) e.sub = s;
+    } else { // الكل: أحدث اشتراك
+      if (!e.sub || s.end > e.sub.end) e.sub = s;
+    }
+  });
+  let list = [...map.values()];
+  if (waFilter !== 'all') list = list.filter(e => e.sub);
+  if (waFilter === 'all') list.sort((a, b) => (a.p.name || '').localeCompare(b.p.name || '', 'ar'));
+  else list.sort((a, b) => (a.sub.end || '9999').localeCompare(b.sub.end || '9999'));
+  return list;
+}
+
+function waFillTemplate(tpl, p, sub) {
+  const price = sub ? (+sub.price || 0) : locPriceFor(p.locId, playerCat(p));
+  return String(tpl || '')
+    .split('{الاسم}').join(p.name || '')
+    .split('{المكان}').join(locName(p.locId))
+    .split('{التاريخ}').join(sub ? fmtDate(sub.end) : '—')
+    .split('{المبلغ}').join(price.toLocaleString('en'));
+}
+
+function waRenderList() {
+  const tpl = $('waTemplate').value;
+  waRecipients = waBuildRecipients();
+  if (!waRecipients.length) {
+    $('waList').innerHTML = emptyBox('✅', waFilter === 'soon' ? 'مفيش اشتراكات بينتهوا قريب دلوقتي.' : 'مفيش حد في التصنيف ده.');
+    return;
+  }
+  $('waList').innerHTML = waRecipients.map((e, i) => {
+    const msg = waFillTemplate(tpl, e.p, e.sub);
+    const wa = waLink(e.p.phone, msg);
+    const st = e.sub ? subStatus(e.sub) : null;
+    return `<div class="card wa-row">
+      <div class="row between">
+        <div class="pc-top"><h3>${esc(e.p.name)}</h3>${st ? `<span class="badge ${st.cls}">${st.label}</span>` : ''}</div>
+        <span class="muted small" dir="ltr">${e.p.phone ? esc(e.p.phone) : 'من غير رقم'}</span>
+      </div>
+      <div class="wa-msg">${esc(msg)}</div>
+      <div class="btn-row">
+        ${wa
+          ? `<a class="btn btn-primary btn-sm" href="${wa}" target="_blank" rel="noopener">💬 إرسال</a>
+             <button class="btn btn-ghost btn-sm" data-wacopy="${i}">📋 نسخ</button>`
+          : `<span class="badge gray">مفيش رقم تليفون</span>`}
+      </div>
+    </div>`;
+  }).join('');
+
+  $('waList').querySelectorAll('[data-wacopy]').forEach(b => b.addEventListener('click', () => {
+    const e = waRecipients[+b.dataset.wacopy];
+    copyText(waFillTemplate($('waTemplate').value, e.p, e.sub));
+  }));
+}
+
+function renderWaChips() {
+  $('waChips').innerHTML = WA_FILTERS.map(f =>
+    `<button class="chip ${waFilter === f.key ? 'active' : ''}" data-waf="${f.key}">${f.lbl}</button>`
+  ).join('');
+  $('waChips').querySelectorAll('.chip').forEach(c => c.addEventListener('click', () => {
+    waFilter = c.dataset.waf;
+    $('waTemplate').value = WA_TEMPLATES[waFilter];
+    renderWaChips();
+    waRenderList();
+  }));
+}
+
+function openWaModal(filter) {
+  waFilter = filter || 'soon';
+  $('waTemplate').value = WA_TEMPLATES[waFilter];
+  renderWaChips();
+  waRenderList();
+  openModal('waModal');
+}
+
+$('waTemplate').addEventListener('input', waRenderList);
+$('waBulkBtn').addEventListener('click', () => openWaModal('soon'));
+$('waBulkBtn2').addEventListener('click', () => openWaModal('soon'));
+
+function copyText(t) {
+  const done = () => toast('اتنسخت الرسالة 📋');
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(t).then(done).catch(() => fallbackCopy(t, done));
+  } else fallbackCopy(t, done);
+}
+function fallbackCopy(t, done) {
+  const ta = document.createElement('textarea');
+  ta.value = t;
+  ta.style.position = 'fixed';
+  ta.style.opacity = '0';
+  document.body.appendChild(ta);
+  ta.select();
+  try { document.execCommand('copy'); done(); }
+  catch (e) { toast('انسخ الرسالة بإيدك من نص الرسالة'); }
+  ta.remove();
+}
 
 /* ================= النسخ الاحتياطي ================= */
 $('exportBtn').addEventListener('click', () => {
