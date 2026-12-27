@@ -238,6 +238,7 @@ function authUser(req) {
 
 /* ---------- بث لحظي (SSE) ---------- */
 const sseClients = new Set();
+const loginFails = new Map(); // تخمين كلمات السر: username → أوقات المحاولات الغلط
 function broadcast(json) {
   const line = 'data: ' + JSON.stringify(json) + '\n\n';
   sseClients.forEach(res => { try { res.write(line); } catch {} });
@@ -349,7 +350,7 @@ function readBody(req) {
   });
 }
 
-const server = http.createServer(async (req, res) => {
+async function handle(req, res) {
   const u = new URL(req.url, 'http://x');
   const p = u.pathname;
 
@@ -372,8 +373,18 @@ const server = http.createServer(async (req, res) => {
 
   if (p === '/api/login' && req.method === 'POST') {
     const b = await readBody(req);
+    // حماية تخمين كلمة السر: 5 محاولات غلط في الدقيقة لكل اسم مستخدم
+    const key = String(b.username || '');
+    const now = Date.now();
+    const fails = (loginFails.get(key) || []).filter(t => now - t < 60000);
+    if (fails.length >= 5) return sendJSON(res, 429, { error: 'محاولات كتير غلط — استنى دقيقة وجرب تاني' });
     const acc = verifyAccount(b.username, b.password);
-    if (!acc) return sendJSON(res, 401, { error: 'اسم المستخدم أو كلمة السر غلط' });
+    if (!acc) {
+      fails.push(now);
+      loginFails.set(key, fails);
+      return sendJSON(res, 401, { error: 'اسم المستخدم أو كلمة السر غلط' });
+    }
+    loginFails.delete(key);
     return sendJSON(res, 200, { token: signToken(acc.username, Date.now()), role: acc.role, username: acc.username });
   }
 
@@ -460,7 +471,25 @@ const server = http.createServer(async (req, res) => {
   /* ---------- الملفات ---------- */
   if (p === '/' || p === '/index.html') return serveStatic(req, res, 'index.html');
   return serveStatic(req, res, p.slice(1));
+}
+
+const server = http.createServer((req, res) => {
+  // مقاومة الانهيار: أي خطأ غير متوقع بيرد 500 ومش بيقفل السيرفر
+  handle(req, res).catch(err => {
+    console.error('خطأ في الطلب:', err && err.message);
+    try { sendJSON(res, 500, { error: 'حصل خطأ داخلي — جرب تاني' }); } catch (e) {}
+  });
 });
+
+/* ---------- إيقاف نظيف (systemctl stop/restart) ---------- */
+function shutdown() {
+  console.log('إيقاف نظيف — حفظ وأقفل...');
+  try { db.exec('PRAGMA wal_checkpoint(TRUNCATE);'); } catch (e) {}
+  server.close(() => process.exit(0));
+  setTimeout(() => process.exit(0), 3000).unref();
+}
+process.on('SIGTERM', shutdown);
+process.on('SIGINT', shutdown);
 
 /* ---------- التشغيل ---------- */
 migrateFromJSON();
