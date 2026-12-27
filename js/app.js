@@ -41,7 +41,222 @@ function loadDB() {
   return { locations: [], players: [], subs: [], attendance: {} };
 }
 let db = loadDB();
-function saveDB() { localStorage.setItem(DB_KEY, JSON.stringify(db)); }
+function saveDB() {
+  localStorage.setItem(DB_KEY, JSON.stringify(db));
+  try { localStorage.setItem('capitano_last_change', new Date().toISOString()); } catch (e) {}
+  schedulePush();
+}
+
+/* ================= النسخة السحابية المشفّرة ================= */
+const SYNC_KEY = 'capitano_sync_v1';
+const SYNC_API = 'https://jsonblob.com/api/jsonBlob/';
+const PUSH_DEBOUNCE = 3000;
+const PBKDF2_ROUNDS = 150000;
+
+let pushTimer = null, syncBusy = false, suppressPush = false, syncErrShown = false;
+
+function syncCfg() {
+  try { return JSON.parse(localStorage.getItem(SYNC_KEY)); } catch (e) { return null; }
+}
+function schedulePush() {
+  if (suppressPush || !syncCfg()) return;
+  clearTimeout(pushTimer);
+  pushTimer = setTimeout(() => syncPush(false), PUSH_DEBOUNCE);
+}
+
+/* ---------- تشفير AES-GCM بمفتاح مشتق من رمز الحماية ---------- */
+const te = new TextEncoder();
+function b64(bytes) {
+  let bin = '';
+  const CH = 0x8000;
+  for (let i = 0; i < bytes.length; i += CH) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + CH));
+  return btoa(bin);
+}
+function u8(b64str) { return Uint8Array.from(atob(b64str), c => c.charCodeAt(0)); }
+
+async function deriveKey(pass, salt) {
+  const km = await crypto.subtle.importKey('raw', te.encode(pass), 'PBKDF2', false, ['deriveKey']);
+  return crypto.subtle.deriveKey(
+    { name: 'PBKDF2', salt, iterations: PBKDF2_ROUNDS, hash: 'SHA-256' },
+    km, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']
+  );
+}
+async function encryptJSON(pass, obj) {
+  const salt = crypto.getRandomValues(new Uint8Array(16));
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const key = await deriveKey(pass, salt);
+  const ct = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, te.encode(JSON.stringify(obj)));
+  return { salt: b64(salt), iv: b64(iv), ct: b64(new Uint8Array(ct)) };
+}
+async function decryptJSON(pass, payload) {
+  const key = await deriveKey(pass, u8(payload.salt));
+  const pt = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: u8(payload.iv) }, key, u8(payload.ct));
+  return JSON.parse(new TextDecoder().decode(pt));
+}
+
+/* ---------- عمليات السحابة ---------- */
+async function syncFetchBlob(code) {
+  const res = await fetch(SYNC_API + code, { method: 'GET' });
+  if (res.status === 404) throw new Error('404');
+  if (!res.ok) throw new Error('http ' + res.status);
+  return res.json();
+}
+
+function syncPayload(data) {
+  if (!data || data.app !== 'capitano' || !data.payload) throw new Error('bad blob');
+  return data.payload;
+}
+
+async function syncPush(manual) {
+  const cfg = syncCfg();
+  if (!cfg || syncBusy || suppressPush) return;
+  syncBusy = true;
+  try {
+    const updatedAt = new Date().toISOString();
+    const payload = await encryptJSON(cfg.pass, { db, updatedAt });
+    const res = await fetch(SYNC_API + cfg.code, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ app: 'capitano', ver: 1, updatedAt, payload })
+    });
+    if (!res.ok) throw new Error('http ' + res.status);
+    localStorage.setItem('capitano_last_sync', updatedAt);
+    syncErrShown = false;
+    const stale = $('cloudStale');
+    if (stale) stale.style.display = 'none';
+    renderCloudBox();
+    if (manual) toast('اترفعت النسخة السحابية ☁️');
+  } catch (e) {
+    if (manual) toast('تعذر الرفع — اتأكد من النت وجرب تاني ⚠️');
+    else if (!syncErrShown) { toast('تعذر الرفع التلقائي — هنجرب مع التعديل الجاي ⚠️'); syncErrShown = true; }
+  }
+  syncBusy = false;
+}
+
+async function syncCreate() {
+  const pass = $('cloudPass').value;
+  if (!pass || pass.length < 4) { toast('رمز الحماية لازم 4 حروف على الأقل'); return; }
+  try {
+    const updatedAt = new Date().toISOString();
+    const payload = await encryptJSON(pass, { db, updatedAt });
+    const res = await fetch(SYNC_API, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ app: 'capitano', ver: 1, updatedAt, payload })
+    });
+    if (!res.ok) throw new Error('http ' + res.status);
+    const code = res.headers.get('X-jsonblob') || (res.headers.get('Location') || '').split('/').pop();
+    if (!code) throw new Error('no code');
+    localStorage.setItem(SYNC_KEY, JSON.stringify({ code, pass }));
+    localStorage.setItem('capitano_last_sync', updatedAt);
+    renderCloudBox();
+    toast('اتعملت النسخة السحابية ☁️');
+  } catch (e) { toast('تعذر إنشاء النسخة — اتأكد من النت وجرب تاني ⚠️'); }
+}
+
+async function syncLink() {
+  const pass = $('cloudPass').value, code = $('cloudCode').value.trim();
+  if (!pass || pass.length < 4) { toast('اكتب رمز الحماية'); return; }
+  if (!code) { toast('اكتب رقم المزامنة بتاع النسخة'); return; }
+  try {
+    const data = await syncFetchBlob(code);
+    const inner = await decryptJSON(pass, syncPayload(data));
+    if (!inner || !inner.db || !Array.isArray(inner.db.players)) throw new Error('bad');
+    askConfirm('ربط الجهاز', 'هيتم استبدال بيانات الجهاز ده ببيانات النسخة السحابية. متأكد؟', () => {
+      localStorage.setItem(SYNC_KEY, JSON.stringify({ code, pass }));
+      suppressPush = true;
+      applySyncedDB(inner.db);
+      suppressPush = false;
+      localStorage.setItem('capitano_last_sync', data.updatedAt);
+      $('cloudStale').style.display = 'none';
+      renderCloudBox();
+      toast('اتربط الجهاز بالسحابة ☁️');
+    });
+  } catch (e) {
+    if (e && e.message === '404') toast('مفيش نسخة سحابية بالرقم ده ⚠️');
+    else toast('رمز الحماية غلط أو مشكلة اتصال ⚠️');
+  }
+}
+
+async function syncPull() {
+  const cfg = syncCfg();
+  if (!cfg) { toast('المزامنة مش مفعّلة على الجهاز ده'); return; }
+  try {
+    const data = await syncFetchBlob(cfg.code);
+    const inner = await decryptJSON(cfg.pass, syncPayload(data));
+    if (!inner || !inner.db || !Array.isArray(inner.db.players)) throw new Error('bad');
+    askConfirm('استرجاع من السحابة', 'هيتم استبدال بيانات الجهاز ده بآخر نسخة على السحابة. متأكد؟', () => {
+      suppressPush = true;
+      applySyncedDB(inner.db);
+      suppressPush = false;
+      localStorage.setItem('capitano_last_sync', data.updatedAt);
+      $('cloudStale').style.display = 'none';
+      toast('اتسترجعت البيانات من السحابة ☁️');
+    });
+  } catch (e) {
+    if (e && e.message === '404') toast('مفيش نسخة سحابية بالرقم ده ⚠️');
+    else toast('رمز الحماية غلط أو مشكلة اتصال ⚠️');
+  }
+}
+
+function applySyncedDB(d2) {
+  db = {
+    locations: d2.locations || [],
+    players: d2.players || [],
+    subs: d2.subs || [],
+    attendance: d2.attendance || {}
+  };
+  migrateDB(db);
+  saveDB();
+  renderAll();
+}
+
+function renderCloudBox() {
+  const cfg = syncCfg();
+  $('cloudFormDiv').style.display = cfg ? 'none' : 'block';
+  $('cloudLinkedDiv').style.display = cfg ? 'block' : 'none';
+  if (cfg) {
+    $('cloudCodeShow').textContent = cfg.code;
+    const ls = localStorage.getItem('capitano_last_sync');
+    $('cloudLastSync').textContent = ls
+      ? 'آخر مزامنة: ' + new Date(ls).toLocaleString('en-GB')
+      : 'لسه مفيش مزامنة — اعمل أي تعديل أو دوس "رفع دلوقتي".';
+  }
+}
+
+async function cloudStaleCheck() {
+  const cfg = syncCfg();
+  if (!cfg) return;
+  try {
+    const data = await syncFetchBlob(cfg.code);
+    const lastChange = localStorage.getItem('capitano_last_change');
+    if (data && data.updatedAt && (!lastChange || data.updatedAt > lastChange)) {
+      $('cloudStale').style.display = 'block';
+    }
+  } catch (e) { /* أوف لاين — نكتفي بالبيانات المحلية */ }
+}
+
+function initCloudUI() {
+  $('cloudCreateBtn').addEventListener('click', syncCreate);
+  $('cloudLinkBtn').addEventListener('click', syncLink);
+  $('cloudPushBtn').addEventListener('click', () => syncPush(true));
+  $('cloudPullBtn').addEventListener('click', syncPull);
+  $('cloudStaleBtn').addEventListener('click', syncPull);
+  $('cloudUnlinkBtn').addEventListener('click', () => {
+    askConfirm('فصل المزامنة', 'النسخة اللي على السحابة هتفضل موجودة، بس الجهاز ده مش هيتزامن تاني. متأكد؟', () => {
+      clearTimeout(pushTimer);
+      suppressPush = true;
+      localStorage.removeItem(SYNC_KEY);
+      suppressPush = false;
+      renderCloudBox();
+      toast('اتفصلت المزامنة');
+    });
+  });
+  $('cloudCopyCode').addEventListener('click', () => {
+    const cfg = syncCfg();
+    if (cfg) copyText(cfg.code);
+  });
+}
 
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 const $ = id => document.getElementById(id);
@@ -1168,7 +1383,10 @@ function init() {
   document.querySelectorAll('.bottom-nav button').forEach(b => b.addEventListener('click', () => switchTab(b.dataset.tab)));
   $('reportMonth').value = monthStr();
   $('attDate').value = todayStr();
+  renderCloudBox();
+  initCloudUI();
   renderAll();
   switchTab('home');
+  cloudStaleCheck();
 }
 init();

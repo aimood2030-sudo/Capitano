@@ -46,7 +46,42 @@
     </div>
     <div id="soonList"></div>
 
-    <h2 class="section-title">النسخ الاحتياطي</h2>
+    <h2 class="section-title">النسخة السحابية</h2>
+    <div class="card backup-card" id="cloudStale" style="display:none;border-color:var(--orange)">
+      <p class="small" style="color:var(--orange);font-weight:700">☁️ النسخة اللي على السحابة أحدث من بيانات الجهاز ده</p>
+      <div class="btn-row"><button class="btn btn-ghost btn-sm" id="cloudStaleBtn">⬇️ استرجاع من السحابة</button></div>
+    </div>
+    <div class="card backup-card">
+      <div id="cloudFormDiv">
+        <p class="muted">بياناتك بتتشفّر برمز حماية بتحدده انت، وبتترفع للسحابة تلقائي مع كل تعديل. تفتحها على أي تليفون تاني برقم المزامنة + رمز الحماية.</p>
+        <label>رمز الحماية (4 حروف على الأقل)
+          <input type="password" id="cloudPass" placeholder="مثلاً: كابتن2026">
+        </label>
+        <label>رقم المزامنة (لو عندك نسخة قبل كده)
+          <input type="text" id="cloudCode" placeholder="سيبه فاضي عشان تعمل نسخة جديدة" dir="ltr" style="text-align:right">
+        </label>
+        <div class="btn-row">
+          <button class="btn btn-primary" id="cloudCreateBtn">☁️ إنشاء نسخة جديدة</button>
+          <button class="btn btn-ghost" id="cloudLinkBtn">🔗 ربط الجهاز ده</button>
+        </div>
+      </div>
+      <div id="cloudLinkedDiv" style="display:none">
+        <div class="row between">
+          <p>المزامنة <b style="color:var(--green)">مفعّلة ✅</b></p>
+          <button class="icon-btn" id="cloudCopyCode" aria-label="نسخ رقم المزامنة">📋</button>
+        </div>
+        <p class="muted small">رقم المزامنة: <b dir="ltr" id="cloudCodeShow"></b> — احفظه عشان تفتح بياناتك على أي تليفون.</p>
+        <p class="muted small" id="cloudLastSync"></p>
+        <div class="btn-row">
+          <button class="btn btn-ghost" id="cloudPushBtn">⬆️ رفع نسخة دلوقتي</button>
+          <button class="btn btn-ghost" id="cloudPullBtn">⬇️ استرجاع من السحابة</button>
+          <button class="btn btn-danger-ghost" id="cloudUnlinkBtn">فصل</button>
+        </div>
+        <p class="muted small">الرفع بيحصل تلقائي بعد كل تعديل. لو معدّيتش من 30 يوم من غير مزامنة ممكن النسخة تتشال من السحابة — نزّل نسخة ملف كل فترة كمان للتأمين.</p>
+      </div>
+    </div>
+
+    <h2 class="section-title">نسخة ملف احتياطية</h2>
     <div class="card backup-card">
       <p class="muted">بياناتك محفوظة على تليفونك. نزّل نسخة احتياطية من وقت للتاني عشان متضيعش.</p>
       <div class="btn-row">
