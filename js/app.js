@@ -1763,7 +1763,7 @@ async function syncPull(silent) {
       return;
     }
     const j = await r.json();
-    if (j.data) {
+    if (j.data && (j.rev > 0 || (j.data.players && j.data.players.length))) {
       if ((db._rev || 0) < j.rev) {
         db = j.data;
         db.parentLinks = db.parentLinks || {};
@@ -1828,7 +1828,8 @@ function renderSyncCard() {
         <button class="btn btn-ghost btn-sm" id="syncNowBtn">🔄 مزامنة دلوقتي</button>
         <button class="btn btn-danger-ghost btn-sm" id="syncOffBtn">فصل الجهاز</button>
       </div>
-      <div id="syncOwnerArea" style="margin-top:10px"></div>`;
+      <div id="syncOwnerArea" style="margin-top:10px"></div>
+      <div id="syncAudit"></div>`;
     $('syncNowBtn').addEventListener('click', async () => {
       await syncPull(false);
       syncPush();
@@ -1881,6 +1882,22 @@ function renderSyncCard() {
         })
         .catch(() => {});
     }
+    // سجل التعديلات (آخر تحديثات السيرفر)
+    fetch(syncBase() + '/api/audit', { headers: { Authorization: 'Bearer ' + syncCfg.token } })
+      .then(r => r.json())
+      .then(j => {
+        const auditEl = $('syncAudit');
+        if (!auditEl || !j.audit) return;
+        auditEl.innerHTML = j.audit.length
+          ? `<h3 style="margin:10px 0 6px;font-size:.9rem">سجل التعديلات على السيرفر</h3>` +
+            j.audit.slice(0, 5).map(a => {
+              const d = new Date(a.at);
+              const when = d.toLocaleDateString('ar-EG') + ' ' + d.toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' });
+              return `<div class="wt-row"><span class="muted small">#${a.rev} — ${esc(a.by)}</span><span class="muted small">${esc(when)} • ${a.players} لاعب • ${a.att} حضور</span></div>`;
+            }).join('')
+          : '';
+      })
+      .catch(() => {});
     return;
   }
   const base = (location.protocol.startsWith('http') ? location.origin : '');
