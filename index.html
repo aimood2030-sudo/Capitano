@@ -38,7 +38,17 @@
 
   <!-- ===== الرئيسية ===== -->
   <section id="tab-home" class="tab active">
+    <div id="backupRemind" class="card remind-card" style="display:none">
+      <p id="backupMsg"></p>
+      <div class="btn-row">
+        <button class="btn btn-primary btn-sm" id="backupNowBtn">⬇️ نزّل النسخة دلوقتي</button>
+        <button class="btn btn-ghost btn-sm" id="backupDismissBtn">مش دلوقتي</button>
+      </div>
+    </div>
+
     <div class="stats-grid" id="statsGrid"></div>
+
+    <div id="todayTrainings"></div>
 
     <h2 class="section-title">جدول الأسبوع</h2>
     <div id="weekSchedule"></div>

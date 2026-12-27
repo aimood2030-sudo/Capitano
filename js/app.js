@@ -158,6 +158,7 @@ let subFilter = 'all';
 
 /* ================= الرئيسية ================= */
 function renderHome() {
+  renderBackupRemind();
   const today = todayStr(), m = monthStr();
   const active = db.subs.filter(s => daysBetween(today, s.end) >= 0 && daysBetween(today, s.end) > 7).length;
   const soon = db.subs.filter(s => { const d = daysBetween(today, s.end); return d >= 0 && d <= 7; }).length;
@@ -183,6 +184,7 @@ function renderHome() {
   ].map(c => `<div class="stat-card ${c.cls}"><div class="num">${c.num}</div><div class="lbl">${c.lbl}</div></div>`).join('');
 
   renderWeekSchedule();
+  renderTodayTrainings();
 
   if (!db.locations.length) {
     $('locCounts').innerHTML = emptyBox('📍', 'لسه مسجلتش أماكن. دوس على + وابدأ بمكان التدريب.');
@@ -247,6 +249,51 @@ function renderWeekSchedule() {
     </div>`;
   });
   $('weekSchedule').innerHTML = html || emptyBox('🗓️', 'مفيش أيام تدريب متسجلة.');
+}
+
+/* ---------- تدريبات النهارده ---------- */
+function renderTodayTrainings() {
+  const box = $('todayTrainings');
+  const today = dayNameAr(todayStr());
+  const locs = db.locations.filter(l => Array.isArray(l.days) && l.days.includes(today));
+  if (!locs.length) { box.innerHTML = ''; return; }
+  box.innerHTML = `<h2 class="section-title">تدريبات النهارده (${today})</h2>` + locs.map(l => {
+    const expected = db.players.filter(p => p.locId === l.id).length;
+    const rec = (db.attendance[todayStr()] && db.attendance[todayStr()][l.id]) || {};
+    const marked = Object.keys(rec).length;
+    const pres = Object.values(rec).filter(v => v === 'present').length;
+    const status = marked ? `مسجل: ${pres} حاضر من ${marked}` : 'لسه ما سجلش حضور';
+    return `<div class="card loc-card">
+      <div class="loc-icon">🥊</div>
+      <div class="loc-main">
+        <h3>${esc(l.name)}</h3>
+        <div class="pc-meta">${l.time ? '🕐 ' + fmtTime(l.time) + ' • ' : ''}متوقع ${expected} لاعب • ${status}</div>
+      </div>
+      <div class="pc-actions"><button class="btn btn-primary btn-sm" data-attgo="${l.id}">حضور</button></div>
+    </div>`;
+  }).join('');
+  box.querySelectorAll('[data-attgo]').forEach(b => b.addEventListener('click', () => {
+    switchTab('att');
+    $('attLoc').value = b.dataset.attgo;
+    renderAttBody();
+  }));
+}
+
+/* ---------- تذكير النسخة الاحتياطية ---------- */
+function renderBackupRemind() {
+  const el = $('backupRemind');
+  const last = localStorage.getItem('capitano_last_backup');
+  const dismissed = localStorage.getItem('capitano_backup_dismissed');
+  const days = last ? daysBetween(last, todayStr()) : null;
+  const need = !last || days >= 7;
+  if (need && dismissed !== todayStr()) {
+    $('backupMsg').textContent = last
+      ? '🔒 آخر نسخة احتياطية كانت من ' + days + ' يوم. نزّل نسخة دلوقتي عشان بياناتك تبقى في أمان.'
+      : '🔒 بياناتك على الجهاز ده بس — نزّل نسخة احتياطية دلوقتي عشان متضيعش.';
+    el.style.display = 'block';
+  } else {
+    el.style.display = 'none';
+  }
 }
 
 function locPriceLine(l) {
@@ -382,6 +429,26 @@ $('playerForm').addEventListener('submit', e => {
   e.preventDefault();
   const nid = $('pNationalId').value.trim();
   if (nid && !/^\d{14}$/.test(nid)) { toast('الرقم القومي لازم يكون 14 رقم'); return; }
+  if (!$('pName').value.trim()) { toast('اكتب اسم اللاعب الأول'); return; }
+  const editId = $('pId').value;
+  // كشف التكرار: نفس الهاتف أو نفس الرقم القومي عند لاعب تاني
+  if (!editId) {
+    const phone = normPhone($('pPhone').value);
+    const dups = db.players.filter(p =>
+      (nid && p.nationalId === nid) ||
+      (phone && normPhone(p.phone) === phone)
+    ).map(p => p.name + (p.locId ? ' (' + locName(p.locId) + ')' : ''));
+    if (dups.length) {
+      askConfirm('تكرار محتمل ⚠️', 'فيه لاعب مسجل بنفس البيانات: ' + dups.join('، ') + '. لو ده مش نفس الشخص دوس تأكيد، ولو نفس الشخص عدّله من قايمة اللعيبة بدل التكرار.', () => savePlayerData());
+      return;
+    }
+  }
+  savePlayerData();
+});
+
+function savePlayerData() {
+  const nid = $('pNationalId').value.trim();
+  if (nid && !/^\d{14}$/.test(nid)) { toast('الرقم القومي لازم يكون 14 رقم'); return; }
   const id = $('pId').value;
   const data = {
     name: $('pName').value.trim(),
@@ -418,7 +485,7 @@ $('playerForm').addEventListener('submit', e => {
   saveDB();
   closeModal('playerModal');
   renderAll();
-});
+}
 
 /* ---------- سجل الوزن والحزام وسلسلة الحضور ---------- */
 function weightsOf(p) {
@@ -1319,15 +1386,19 @@ $('fab').addEventListener('click', () => {
 });
 
 /* ================= النسخ الاحتياطي ================= */
-$('exportBtn').addEventListener('click', () => {
+function exportData() {
   const blob = new Blob([JSON.stringify(db, null, 2)], { type: 'application/json' });
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
   a.download = 'capitano-backup-' + todayStr() + '.json';
   a.click();
   URL.revokeObjectURL(a.href);
+  localStorage.setItem('capitano_last_backup', todayStr());
+  renderBackupRemind();
   toast('اتنزلت النسخة الاحتياطية ⬇️');
-});
+}
+
+$('exportBtn').addEventListener('click', exportData);
 
 $('importFile').addEventListener('change', e => {
   const f = e.target.files[0];
@@ -1443,6 +1514,11 @@ function init() {
 const AUTH_KEY = 'capitano_auth_v1';
 const KEEP_KEY = 'capitano_keep_login';
 const SESSION_KEY = 'capitano_unlocked';
+// القفل التلقائي بعد 5 دقايق من عدم الاستخدام (قابل للضبط للاختبار)
+const AUTO_LOCK_MS = +(localStorage.getItem('capitano_auto_lock_ms')) || 5 * 60 * 1000;
+const AUTO_LOCK_TICK = +(localStorage.getItem('capitano_auto_lock_tick')) || 30000;
+let lastActivity = Date.now();
+let autoLocked = false;
 
 function authCfg() { try { return JSON.parse(localStorage.getItem(AUTH_KEY)); } catch (e) { return null; } }
 function isUnlocked() {
@@ -1491,7 +1567,7 @@ function applyGate() {
   $('forgotArea').style.display = 'none';
   resetArm = false;
   $('resetBtn').textContent = 'مسح كل البيانات وإعادة التعيين';
-  if (auth && !isUnlocked()) {
+  if (auth && (!isUnlocked() || autoLocked)) {
     $('loginSetup').style.display = 'none';
     $('loginUnlock').style.display = 'block';
     $('hintShow').textContent = auth.hint ? 'تلميح: ' + auth.hint : '';
@@ -1522,6 +1598,7 @@ async function doSetup() {
   localStorage.setItem(AUTH_KEY, JSON.stringify({ salt, algo, hash, hint: $('pinHint').value.trim() }));
   if (keep) localStorage.setItem(KEEP_KEY, '1'); else localStorage.removeItem(KEEP_KEY);
   sessionStorage.setItem(SESSION_KEY, '1');
+  autoLocked = false;
   applyGate();
   toast('اتفعّل رمز الدخول 🔒');
 }
@@ -1535,6 +1612,7 @@ async function doUnlock() {
   if (hash !== auth.hash) { authErr('الرمز غلط — جرب تاني أو استخدم التلميح'); return; }
   if ($('keepLogin2').checked) localStorage.setItem(KEEP_KEY, '1'); else localStorage.removeItem(KEEP_KEY);
   sessionStorage.setItem(SESSION_KEY, '1');
+  autoLocked = false;
   applyGate();
 }
 
@@ -1542,6 +1620,13 @@ function lockNow() {
   if (!authCfg()) return;
   sessionStorage.removeItem(SESSION_KEY);
   localStorage.removeItem(KEEP_KEY);
+  autoLocked = false;
+  applyGate();
+}
+
+function autoLockNow() {
+  // قفل تلقائي: بيسيب خيار "افضلني مسجل" زي ما هو، بس بيقفل الجلسة الحالية
+  autoLocked = true;
   applyGate();
 }
 
@@ -1600,6 +1685,21 @@ function initAuthUI() {
   $('lockBtn').addEventListener('click', lockNow);
   $('lockNowBtn').addEventListener('click', lockNow);
   $('changePinBtn').addEventListener('click', doChangePin);
+  // تذكير النسخة الاحتياطية
+  $('backupNowBtn').addEventListener('click', exportData);
+  $('backupDismissBtn').addEventListener('click', () => {
+    localStorage.setItem('capitano_backup_dismissed', todayStr());
+    $('backupRemind').style.display = 'none';
+  });
+  // القفل التلقائي: نشاط المستخدم بيحدّث العدّاد
+  ['click', 'touchstart', 'keydown'].forEach(evt =>
+    document.addEventListener(evt, () => { lastActivity = Date.now(); }, { passive: true })
+  );
+  setInterval(() => {
+    if (!authCfg()) return;
+    if ($('loginGate').classList.contains('show')) return;
+    if (Date.now() - lastActivity > AUTO_LOCK_MS) autoLockNow();
+  }, AUTO_LOCK_TICK);
 }
 
 init();
