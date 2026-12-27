@@ -167,16 +167,27 @@
         </label>
       </div>
       <div class="form-row">
+        <label>الفئة
+          <select id="pCategory">
+            <option value="adults">كبار (16 سنة وأكثر)</option>
+            <option value="kids">طفل (أقل من 16 سنة)</option>
+          </select>
+        </label>
         <label>الميزان (كجم)
           <input type="number" id="pWeight" min="10" max="300" inputmode="decimal" placeholder="—">
         </label>
-        <label>رقم ولي الأمر
-          <input type="tel" id="pGuardian" inputmode="tel" placeholder="01xxxxxxxxx" dir="ltr" style="text-align:right">
-        </label>
       </div>
+      <label>رقم ولي الأمر
+        <input type="tel" id="pGuardian" inputmode="tel" placeholder="01xxxxxxxxx" dir="ltr" style="text-align:right">
+      </label>
       <label>المكان
         <select id="pLoc"></select>
       </label>
+      <label class="check-row" id="pAutoSubRow">
+        <input type="checkbox" id="pAutoSub" checked>
+        <span>اشتراك شهر تلقائي حسب سعر المكان</span>
+      </label>
+      <p class="muted small" id="pAutoSubHint" style="margin-top:-6px"></p>
       <label>ملاحظات
         <textarea id="pNotes" rows="2" placeholder="أي حاجة تخص اللاعب..."></textarea>
       </label>
@@ -197,6 +208,7 @@
       <label>اللاعب *
         <select id="sPlayer" required></select>
       </label>
+      <p class="muted small" id="sCatHint" style="margin-top:-6px"></p>
       <label>مدة الاشتراك
         <select id="sMonths">
           <option value="1">شهر</option>
@@ -239,9 +251,14 @@
       <label>العنوان
         <input type="text" id="lAddress" placeholder="المنطقة / الشارع">
       </label>
-      <label>سعر الاشتراك الشهري (جنيه)
-        <input type="number" id="lPrice" min="0" inputmode="numeric" placeholder="مثال: 300">
-      </label>
+      <div class="form-row">
+        <label>سعر اشتراك الأطفال (شهري)
+          <input type="number" id="lPriceKids" min="0" inputmode="numeric" placeholder="مثال: 250">
+        </label>
+        <label>سعر اشتراك الكبار (شهري)
+          <input type="number" id="lPriceAdults" min="0" inputmode="numeric" placeholder="مثال: 350">
+        </label>
+      </div>
       <label>مواعيد التدريب
         <textarea id="lNotes" rows="2" placeholder="مثال: السبت والثلاثاء 6 مساءً"></textarea>
       </label>
