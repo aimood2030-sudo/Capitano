@@ -384,6 +384,38 @@ h3 { font-size: 1.02rem; font-weight: 800; }
 .remind-card p { font-weight: 700; font-size: .88rem; color: var(--orange); }
 .remind-card .btn-row { margin-top: 6px; }
 
+/* ===== رسم اتجاه الإيراد ===== */
+.trend-svg { width: 100%; height: auto; color: var(--text); display: block; }
+
+/* ===== ترويسة الطباعة ===== */
+.print-head { display: none; }
+
+/* ===== الطباعة / PDF ===== */
+@media print {
+  body { background: #fff !important; color: #111 !important; padding-bottom: 0; }
+  .topbar, .bottom-nav, #fab, .modal, .toast, .toolbar, .chips,
+  .no-print, .btn, .icon-btn, .btn-link { display: none !important; }
+  main { max-width: none; padding: 0; }
+  .tab { display: none !important; }
+  #tab-reports { display: block !important; }
+  .print-head { display: block; text-align: center; margin-bottom: 12px; }
+  .print-head h1 { font-size: 1.4rem; color: #111 !important; -webkit-text-fill-color: #111; background: none !important; }
+  .print-head p { color: #333; font-size: .9rem; }
+  .stat-card, .card {
+    border: 1px solid #bbb !important; background: #fff !important;
+    color: #111 !important; break-inside: avoid; box-shadow: none !important;
+  }
+  .stat-card .num, .stat-card .lbl, .card, .card h3 { color: #111 !important; }
+  .muted { color: #444 !important; }
+  .bar-track { background: #eee !important; }
+  .badge, .bar-fill, .belt-chip, .loc-icon, .avatar, .trend-svg rect {
+    -webkit-print-color-adjust: exact; print-color-adjust: exact;
+  }
+  .section-title { color: #111 !important; }
+  .section-title::before { background: #111 !important; }
+  .stat-card .num { color: #111 !important; -webkit-text-fill-color: #111; }
+}
+
 /* ===== حالات فارغة ===== */
 .empty {
   text-align: center; padding: 40px 20px;

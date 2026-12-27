@@ -1131,6 +1131,31 @@ if ($('expForm')) $('expForm').addEventListener('submit', e => {
 });
 
 /* ================= التقارير ================= */
+function revenueTrendSVG() {
+  const months = [];
+  for (let i = 5; i >= 0; i--) {
+    const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() - i);
+    months.push(d.getFullYear() + '-' + pad2(d.getMonth() + 1));
+  }
+  const data = months.map(m => {
+    const subs = db.subs.filter(s => s.start.startsWith(m));
+    return { m, total: subs.reduce((a, s) => a + (+s.price || 0), 0) };
+  });
+  const max = Math.max(...data.map(x => x.total), 1);
+  const W = 330, H = 130, P = 22, bw = (W - P * 2) / 6;
+  let bars = '';
+  data.forEach((x, i) => {
+    const h = Math.round((H - P * 2 - 10) * x.total / max);
+    const x0 = P + i * bw + 5;
+    const y = H - P - h;
+    const cur = i === 5;
+    bars += `<rect x="${x0}" y="${y}" width="${bw - 10}" height="${Math.max(h, 2)}" rx="4" fill="${cur ? '#ff5a3c' : 'rgba(255,90,60,.35)'}"/>`;
+    if (x.total) bars += `<text x="${x0 + (bw - 10) / 2}" y="${y - 4}" font-size="9" text-anchor="middle" fill="currentColor">${x.total.toLocaleString('en')}</text>`;
+    bars += `<text x="${x0 + (bw - 10) / 2}" y="${H - 8}" font-size="9" text-anchor="middle" fill="currentColor" opacity=".65">${MONTHS_AR[+x.m.slice(5) - 1].slice(0, 4)}</text>`;
+  });
+  return `<svg class="trend-svg" viewBox="0 0 ${W} ${H}">${bars}</svg>`;
+}
+
 function renderReports() {
   const m = $('reportMonth').value || monthStr();
   const body = $('reportsBody');
@@ -1173,6 +1198,9 @@ function renderReports() {
       <div class="stat-card accent"><div class="num">${attRate === null ? '—' : attRate + '%'}</div><div class="lbl">نسبة الحضور</div></div>
       <div class="stat-card"><div class="num">${pres}<span class="muted" style="font-size:1rem">/${tot}</span></div><div class="lbl">حضور من إجمالي</div></div>
     </div>
+
+    <h2 class="section-title">اتجاه الإيراد — آخر 6 شهور</h2>
+    <div class="card">${revenueTrendSVG()}</div>
 
     <div class="title-row">
       <h2 class="section-title">الإيراد والمصاريف لكل مكان</h2>
@@ -1236,6 +1264,7 @@ function renderReports() {
       }).join('') : emptyBox('🏆', 'لسه مفيش حضور مسجل في الشهر ده.')}
   `;
 
+  if ($('printMonthLabel')) $('printMonthLabel').textContent = 'تقرير ' + fmtMonth(m) + ' — اتولد ' + fmtDate(todayStr());
   if ($('expAddBtn')) $('expAddBtn').addEventListener('click', openExpModal);
   body.querySelectorAll('[data-delexp]').forEach(b => b.addEventListener('click', () => {    askConfirm('حذف المصروف', 'متأكد من حذف المصروف ده؟', () => {
       db.expenses = db.expenses.filter(x => x.id !== b.dataset.delexp);
@@ -1246,6 +1275,8 @@ function renderReports() {
   }));
 }
 $('reportMonth').addEventListener('change', renderReports);
+if ($('printReportBtn')) $('printReportBtn').addEventListener('click', () => window.print());
+if ($('waParentsBtn')) $('waParentsBtn').addEventListener('click', () => openWaModal('parents'));
 
 /* ================= الواتساب الجماعي ================= */
 let waFilter = 'soon';
@@ -1256,6 +1287,7 @@ const WA_FILTERS = [
   { key: 'expired', lbl: 'منتهية' },
   { key: 'unpaid', lbl: 'مش مدفوعة' },
   { key: 'debt', lbl: 'المديونيات' },
+  { key: 'parents', lbl: 'تقرير الأهالي' },
   { key: 'all', lbl: 'كل اللعيبة' }
 ];
 
@@ -1264,6 +1296,7 @@ const WA_TEMPLATES = {
   expired: 'أهلاً {الاسم} 🥊 اشتراكك في {المكان} انتهى يوم {التاريخ}. اجهز نفسك وارجع كمّل معانا — التجديد {المبلغ} جنيه 💪',
   unpaid: 'أهلاً {الاسم} 🥊 فضلك بتذكير بمبلغ اشتراك {المكان} — {المبلغ} جنيه. ممكن نتساكن في أقرب تدريب؟ 🙏',
   debt: 'أهلاً {الاسم} 🥊 فضلك بتذكير بالمتبقي من اشتراك {المكان} — {المبلغ} جنيه. ممكن نتساكن في أقرب تدريب؟ 🙏',
+  parents: 'أهلاً 👋 تقرير {الاسم} للأسبوع الماضي:\n🏋️ الحضور: {الحضور}\n🔥 السلسلة: {السلسلة}\n💳 الاشتراك: {الاشتراك}\nشكراً لمتابعتكم ودعمكم 💪 — Capitano',
   all: 'أهلاً {الاسم} 🥊 منتظرينك في تدريب {المكان}. نورت 💪'
 };
 
@@ -1288,20 +1321,51 @@ function waBuildRecipients() {
     }
   });
   let list = [...map.values()];
+  if (waFilter === 'parents') {
+    // تقرير الأهالي: كل اللعيبة — الرقم يفضل يكون ولي الأمر
+    list.sort((a, b) => (a.p.name || '').localeCompare(b.p.name || '', 'ar'));
+    return list;
+  }
   if (waFilter !== 'all') list = list.filter(e => e.sub && (waFilter !== 'debt' || subRemaining(e.sub) > 0));
   if (waFilter === 'all') list.sort((a, b) => (a.p.name || '').localeCompare(b.p.name || '', 'ar'));
   else list.sort((a, b) => (a.sub.end || '9999').localeCompare(b.sub.end || '9999'));
   return list;
 }
 
+// حضور آخر 7 أيام للاعب
+function attend7(pid) {
+  const from = addDays(todayStr(), -6);
+  let pres = 0, tot = 0;
+  Object.keys(db.attendance).forEach(date => {
+    if (date < from) return;
+    Object.values(db.attendance[date]).forEach(rec => {
+      if (rec[pid] !== undefined) { tot++; if (rec[pid] === 'present') pres++; }
+    });
+  });
+  return { pres, tot };
+}
+
+function subLineForWA(p) {
+  const sub = activeSubOf(p.id);
+  const rem = sub ? subRemaining(sub) : 0;
+  if (sub) return 'شغال لحد ' + fmtDate(sub.end) + (rem > 0 ? ' — متبقي ' + rem.toLocaleString('en') + ' ج' : ' ✅');
+  const last = playerSubs(p.id)[0];
+  return last ? 'منتهي من ' + fmtDate(last.end) : 'لسه من غير اشتراك';
+}
+
 function waFillTemplate(tpl, p, sub) {
   let price = sub ? (+sub.price || 0) : locPriceFor(p.locId, playerCat(p));
   if (sub && waFilter === 'debt') price = subRemaining(sub);
+  const a7 = attend7(p.id);
+  const streak = attStreak(p.id);
   return String(tpl || '')
     .split('{الاسم}').join(p.name || '')
     .split('{المكان}').join(locName(p.locId))
     .split('{التاريخ}').join(sub ? fmtDate(sub.end) : '—')
-    .split('{المبلغ}').join(price.toLocaleString('en'));
+    .split('{المبلغ}').join(price.toLocaleString('en'))
+    .split('{الحضور}').join(a7.tot ? a7.pres + ' حاضر من ' + a7.tot + ' تدريبات' : 'مفيش تدريبات مسجلة الأسبوع ده')
+    .split('{السلسلة}').join(streak ? '🔥 ' + streak + ' تدريبات ورا بعض' : '—')
+    .split('{الاشتراك}').join(subLineForWA(p));
 }
 
 function waRenderList() {
@@ -1313,12 +1377,14 @@ function waRenderList() {
   }
   $('waList').innerHTML = waRecipients.map((e, i) => {
     const msg = waFillTemplate(tpl, e.p, e.sub);
-    const wa = waLink(e.p.phone, msg);
+    // تقرير الأهالي: الرقم لولي الأمر لو متسجل
+    const ph = waFilter === 'parents' && normPhone(e.p.guardian) ? e.p.guardian : e.p.phone;
+    const wa = waLink(ph, msg);
     const st = e.sub ? subStatus(e.sub) : null;
     return `<div class="card wa-row">
       <div class="row between">
         <div class="pc-top"><h3>${esc(e.p.name)}</h3>${st ? `<span class="badge ${st.cls}">${st.label}</span>` : ''}</div>
-        <span class="muted small" dir="ltr">${e.p.phone ? esc(e.p.phone) : 'من غير رقم'}</span>
+        <span class="muted small" dir="ltr">${ph ? esc(ph) : 'من غير رقم'}</span>
       </div>
       <div class="wa-msg">${esc(msg)}</div>
       <div class="btn-row">

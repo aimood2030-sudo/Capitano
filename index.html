@@ -104,10 +104,18 @@
 
   <!-- ===== التقارير ===== -->
   <section id="tab-reports" class="tab">
-    <div class="card att-controls">
+    <div class="card att-controls no-print">
       <label>الشهر
         <input type="month" id="reportMonth">
       </label>
+    </div>
+    <div class="btn-row no-print">
+      <button class="btn btn-ghost" id="printReportBtn">🖨️ طباعة / PDF</button>
+      <button class="btn btn-ghost" id="waParentsBtn">👨‍👦 تقرير الأهالي</button>
+    </div>
+    <div class="print-head">
+      <h1>🥊 Capitano — تقرير الشهر</h1>
+      <p id="printMonthLabel"></p>
     </div>
     <div id="reportsBody"></div>
   </section>
