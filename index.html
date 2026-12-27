@@ -1,0 +1,554 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Capitano | إدارة لعيبة الكيك بوكسينج</title>
+<meta name="description" content="سيستم إدارة لعيبة واشتراكات وحضور الكيك بوكسينج في كل الأماكن">
+<meta name="theme-color" content="#0e0e11">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Capitano">
+<link rel="apple-touch-icon" href="icons/icon.png">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" href="icons/icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800;900&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+
+<header class="topbar">
+  <div class="brand">
+    <img src="icons/icon.png" alt="Capitano" class="brand-icon">
+    <div class="brand-text">
+      <h1>Capitano</h1>
+      <p>إدارة لعيبة الكيك بوكسينج</p>
+    </div>
+  </div>
+  <div class="row" style="gap:8px">
+      <div class="today" id="todayLabel"></div>
+      <button class="icon-btn" id="lockBtn" aria-label="قفل التطبيق">🔒</button>
+    </div>
+</header>
+
+<main id="app">
+
+  <!-- ===== الرئيسية ===== -->
+  <section id="tab-home" class="tab active">
+    <div id="backupRemind" class="card remind-card" style="display:none">
+      <p id="backupMsg"></p>
+      <div class="btn-row">
+        <button class="btn btn-primary btn-sm" id="backupNowBtn">⬇️ نزّل النسخة دلوقتي</button>
+        <button class="btn btn-ghost btn-sm" id="backupDismissBtn">مش دلوقتي</button>
+      </div>
+    </div>
+
+    <div id="briefCard"></div>
+
+    <div class="stats-grid" id="statsGrid"></div>
+
+    <div id="todayTrainings"></div>
+
+    <h2 class="section-title">جدول الأسبوع</h2>
+    <div id="weekSchedule"></div>
+
+    <h2 class="section-title">اللعيبة حسب المكان</h2>
+    <div id="locCounts"></div>
+
+    <div class="title-row">
+      <h2 class="section-title">اشتراكات بتنتهي قريباً</h2>
+      <button class="btn btn-ghost btn-sm" id="waBulkBtn">💬 رسائل تجديد</button>
+    </div>
+    <div id="soonList"></div>
+
+    </section>
+
+  <!-- ===== اللعيبة ===== -->
+  <section id="tab-players" class="tab">
+    <div class="toolbar">
+      <input type="search" id="playerSearch" placeholder="🔍 ابحث باسم اللاعب أو رقم التليفون...">
+    </div>
+    <div class="chips" id="playerChips"></div>
+    <div id="playersList"></div>
+  </section>
+
+  <!-- ===== الاشتراكات ===== -->
+  <section id="tab-subs" class="tab">
+    <div class="toolbar">
+      <button class="btn btn-ghost btn-block" id="waBulkBtn2">💬 رسائل واتساب للتجديدات والتحصيل</button>
+    </div>
+    <div class="chips" id="subChips"></div>
+    <div id="subsList"></div>
+  </section>
+
+  <!-- ===== الحضور ===== -->
+  <section id="tab-att" class="tab">
+    <div class="card att-controls">
+      <label>المكان
+        <select id="attLoc"></select>
+      </label>
+      <label>التاريخ
+        <input type="date" id="attDate">
+      </label>
+    </div>
+    <div id="attBody"></div>
+    <h2 class="section-title">سجل الحضور</h2>
+    <div id="attHistory"></div>
+  </section>
+
+  <!-- ===== الأماكن ===== -->
+  <section id="tab-locs" class="tab">
+    <div id="locsList"></div>
+  </section>
+
+  <!-- ===== التقارير ===== -->
+  <section id="tab-reports" class="tab">
+    <div class="card att-controls no-print">
+      <label>الشهر
+        <input type="month" id="reportMonth">
+      </label>
+    </div>
+    <div class="btn-row no-print">
+      <button class="btn btn-ghost" id="printReportBtn">🖨️ طباعة / PDF</button>
+      <button class="btn btn-ghost" id="waParentsBtn">👨‍👦 تقرير الأهالي</button>
+    </div>
+    <div class="print-head">
+      <h1>🥊 Capitano — تقرير الشهر</h1>
+      <p id="printMonthLabel"></p>
+    </div>
+    <div id="reportsBody"></div>
+  </section>
+
+
+  <!-- ===== الإعدادات ===== -->
+  <section id="tab-settings" class="tab">
+<h2 class="section-title">الأمان</h2>
+    <div class="card sec-card">
+      <div class="row between" style="margin-bottom:10px">
+        <p style="font-weight:700">التطبيق محمي برمز دخول 🔒</p>
+        <button class="btn btn-ghost btn-sm" id="lockNowBtn">قفل دلوقتي</button>
+      </div>
+      <label>الرمز الحالي
+        <input type="password" id="curPin" autocomplete="current-password">
+      </label>
+      <div class="form-row">
+        <label>الرمز الجديد
+          <input type="password" id="newPinC" autocomplete="new-password">
+        </label>
+        <label>كرر الجديد
+          <input type="password" id="newPinC2" autocomplete="new-password">
+        </label>
+      </div>
+      <button class="btn btn-ghost btn-block" id="changePinBtn">تغيير رمز الدخول</button>
+    </div>
+
+    <h2 class="section-title">نسخة ملف احتياطية</h2>
+    <div class="card backup-card">
+      <p class="muted">بياناتك محفوظة على تليفونك. نزّل نسخة احتياطية من وقت للتاني عشان متضيعش.</p>
+      <div class="btn-row">
+        <button class="btn btn-ghost" id="exportBtn">⬇️ تصدير البيانات</button>
+        <label class="btn btn-ghost" for="importFile">⬆️ استيراد البيانات</label>
+        <input type="file" id="importFile" accept="application/json" hidden>
+      </div>
+      </div>
+
+    <h2 class="section-title">المزامنة بين الأجهزة ☁️</h2>
+    <div class="card"><div id="syncBody"><p class="muted small">جاري التحميل...</p></div></div>
+
+    <h2 class="section-title">أدوات البيانات</h2>
+    <div class="card backup-card">
+      <p class="muted">البيانات التجريبية بتساعدك تجرب السيستم، والمسح الشامل نهائي ومش بيرجع تاني.</p>
+      <div class="btn-row">
+        <button class="btn btn-ghost" id="sampleBtn">بيانات تجريبية</button>
+        <button class="btn btn-danger-ghost" id="wipeBtn">مسح كل البيانات</button>
+      </div>
+    </div>
+
+    <h2 class="section-title">عن التطبيق</h2>
+    <div class="card backup-card">
+      <p class="muted small">🥊 <b>Capitano</b> — إدارة لعيبة الكيك بوكسينج • الإصدار 1.0</p>
+      <p class="muted small">كل بياناتك محفوظة على الجهاز ده من غير سيرفر. خد نسخة احتياطية بشكل منتظم وخلّيها في مكان آمن.</p>
+    </div>
+  </section>
+
+</main>
+
+<!-- زر الإضافة -->
+<button id="fab" aria-label="إضافة">+</button>
+
+<!-- شريط التنقل السفلي -->
+<nav class="bottom-nav">
+  <button data-tab="home" class="active">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/></svg>
+    <span>الرئيسية</span>
+  </button>
+  <button data-tab="players">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+    <span>اللعيبة</span>
+  </button>
+  <button data-tab="subs">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20"/></svg>
+    <span>الاشتراكات</span>
+  </button>
+  <button data-tab="att">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="8" y="2" width="8" height="4" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><path d="m9 14 2 2 4-4"/></svg>
+    <span>الحضور</span>
+  </button>
+  <button data-tab="locs">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/></svg>
+    <span>الأماكن</span>
+  </button>
+  <button data-tab="reports">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><path d="M7 15v3M12 10v8M17 6v12"/></svg>
+    <span>التقارير</span>
+  </button>
+  <button data-tab="settings">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+    <span>الإعدادات</span>
+  </button>
+</nav>
+
+<!-- ===== مودال اللاعب ===== -->
+<div class="modal" id="playerModal">
+  <div class="modal-box">
+    <div class="modal-head">
+      <h3 id="playerModalTitle">لاعب جديد</h3>
+      <button class="icon-btn" data-close="playerModal">✕</button>
+    </div>
+    <form id="playerForm">
+      <input type="hidden" id="pId">
+      <label>الاسم *
+        <input type="text" id="pName" required placeholder="مثال: أحمد محمد">
+      </label>
+      <label>الرقم القومي
+        <input type="text" id="pNationalId" inputmode="numeric" maxlength="14" placeholder="14 رقم" dir="ltr" style="text-align:right">
+      </label>
+      <label>رقم الهاتف
+        <input type="tel" id="pPhone" inputmode="tel" placeholder="01xxxxxxxxx" dir="ltr" style="text-align:right">
+      </label>
+      <div class="form-row">
+        <label>الجنس
+          <select id="pGender">
+            <option value="">—</option>
+            <option value="ذكر">ذكر ♂</option>
+            <option value="أنثى">أنثى ♀</option>
+          </select>
+        </label>
+        <label>السن
+          <input type="number" id="pAge" min="3" max="99" inputmode="numeric" placeholder="—">
+        </label>
+      </div>
+      <div class="form-row">
+        <label>الفئة
+          <select id="pCategory">
+            <option value="adults">كبار (16 سنة وأكثر)</option>
+            <option value="kids">طفل (أقل من 16 سنة)</option>
+          </select>
+        </label>
+        <label>الميزان (كجم)
+          <input type="number" id="pWeight" min="10" max="300" inputmode="decimal" placeholder="—">
+        </label>
+      </div>
+      <label>رقم ولي الأمر
+        <input type="tel" id="pGuardian" inputmode="tel" placeholder="01xxxxxxxxx" dir="ltr" style="text-align:right">
+      </label>
+      <label>المكان
+        <select id="pLoc"></select>
+      </label>
+      <label class="check-row" id="pAutoSubRow">
+        <input type="checkbox" id="pAutoSub" checked>
+        <span>اشتراك شهر تلقائي حسب سعر المكان</span>
+      </label>
+      <p class="muted small" id="pAutoSubHint" style="margin-top:-6px"></p>
+      <label>ملاحظات
+        <textarea id="pNotes" rows="2" placeholder="أي حاجة تخص اللاعب..."></textarea>
+      </label>
+      <button type="submit" class="btn btn-primary btn-block">حفظ اللاعب</button>
+    </form>
+  </div>
+</div>
+
+<!-- ===== مودال الاشتراك ===== -->
+<div class="modal" id="subModal">
+  <div class="modal-box">
+    <div class="modal-head">
+      <h3 id="subModalTitle">اشتراك جديد</h3>
+      <button class="icon-btn" data-close="subModal">✕</button>
+    </div>
+    <form id="subForm">
+      <input type="hidden" id="sId">
+      <label>اللاعب *
+        <select id="sPlayer" required></select>
+      </label>
+      <p class="muted small" id="sCatHint" style="margin-top:-6px"></p>
+      <label>مدة الاشتراك
+        <select id="sMonths">
+          <option value="1">شهر</option>
+          <option value="2">شهرين</option>
+          <option value="3">3 شهور</option>
+          <option value="6">6 شهور</option>
+          <option value="12">سنة</option>
+        </select>
+      </label>
+      <div class="form-row">
+        <label>تاريخ البداية
+          <input type="date" id="sStart" required>
+        </label>
+        <label>المبلغ (جنيه)
+          <input type="number" id="sPrice" min="0" inputmode="numeric" placeholder="0">
+        </label>
+      </div>
+      <label class="check-row">
+        <input type="checkbox" id="sPaid">
+        <span>تم دفع المبلغ</span>
+      </label>
+      <p class="muted small" id="sEndPreview"></p>
+      <button type="submit" class="btn btn-primary btn-block">حفظ الاشتراك</button>
+    </form>
+  </div>
+</div>
+
+<!-- ===== مودال المكان ===== -->
+<div class="modal" id="locModal">
+  <div class="modal-box">
+    <div class="modal-head">
+      <h3 id="locModalTitle">مكان جديد</h3>
+      <button class="icon-btn" data-close="locModal">✕</button>
+    </div>
+    <form id="locForm">
+      <input type="hidden" id="lId">
+      <label>اسم المكان *
+        <input type="text" id="lName" required placeholder="مثال: صالة النجوم">
+      </label>
+      <label>العنوان
+        <input type="text" id="lAddress" placeholder="المنطقة / الشارع">
+      </label>
+      <label>أيام التدريب (دوس على الأيام)</label>
+      <div class="chips" id="lDays" style="margin-bottom:10px"></div>
+      <label>وقت التدريب
+        <input type="time" id="lTime">
+      </label>
+      <div class="form-row">
+        <label>سعر اشتراك الأطفال (شهري)
+          <input type="number" id="lPriceKids" min="0" inputmode="numeric" placeholder="مثال: 250">
+        </label>
+        <label>سعر اشتراك الكبار (شهري)
+          <input type="number" id="lPriceAdults" min="0" inputmode="numeric" placeholder="مثال: 350">
+        </label>
+      </div>
+      <label>مواعيد التدريب
+        <textarea id="lNotes" rows="2" placeholder="مثال: السبت والثلاثاء 6 مساءً"></textarea>
+      </label>
+      <button type="submit" class="btn btn-primary btn-block">حفظ المكان</button>
+    </form>
+  </div>
+</div>
+
+<!-- ===== مودال تفاصيل اللاعب ===== -->
+<div class="modal" id="detailModal">
+  <div class="modal-box">
+    <div class="modal-head">
+      <h3 id="detailTitle">تفاصيل اللاعب</h3>
+      <button class="icon-btn" data-close="detailModal">✕</button>
+    </div>
+    <div id="detailBody"></div>
+  </div>
+</div>
+
+<!-- ===== مودال الواتساب الجماعي ===== -->
+<div class="modal" id="waModal">
+  <div class="modal-box">
+    <div class="modal-head">
+      <h3>واتساب جماعي</h3>
+      <button class="icon-btn" data-close="waModal">✕</button>
+    </div>
+    <div class="chips" id="waChips"></div>
+    <label>نص الرسالة — استخدم {الاسم} {المكان} {التاريخ} {المبلغ}
+      <textarea id="waTemplate" rows="3"></textarea>
+    </label>
+    <div id="waList"></div>
+    <p class="muted small">الواتساب بيفتح محادثة واحدة في المرة — دوس "إرسال" لكل واحد على حدة.</p>
+  </div>
+</div>
+
+<!-- ===== مودال الدفعة ===== -->
+<div class="modal" id="payModal">
+  <div class="modal-box">
+    <div class="modal-head">
+      <h3>تسجيل دفعة</h3>
+      <button class="icon-btn" data-close="payModal">✕</button>
+    </div>
+    <p class="muted small" id="payInfo"></p>
+    <form id="payForm">
+      <input type="hidden" id="paySubId">
+      <label>مبلغ الدفعة (جنيه)
+        <input type="number" id="payAmount" min="1" inputmode="numeric" required>
+      </label>
+      <label>التاريخ
+        <input type="date" id="payDate" required>
+      </label>
+      <button type="submit" class="btn btn-primary btn-block">حفظ الدفعة</button>
+    </form>
+  </div>
+</div>
+
+<!-- ===== مودال المصروف ===== -->
+<div class="modal" id="expModal">
+  <div class="modal-box">
+    <div class="modal-head">
+      <h3>مصروف جديد</h3>
+      <button class="icon-btn" data-close="expModal">✕</button>
+    </div>
+    <form id="expForm">
+      <label>المكان
+        <select id="eLoc"></select>
+      </label>
+      <div class="form-row">
+        <label>الشهر
+          <input type="month" id="eMonth" required>
+        </label>
+        <label>المبلغ (جنيه)
+          <input type="number" id="eAmount" min="1" inputmode="numeric" required>
+        </label>
+      </div>
+      <label>البند
+        <input type="text" id="eLabel" placeholder="مثلاً: إيجار الصالة" required>
+      </label>
+      <button type="submit" class="btn btn-primary btn-block">حفظ المصروف</button>
+    </form>
+  </div>
+</div>
+
+<!-- ===== مودال الوزن ===== -->
+<div class="modal" id="weightModal">
+  <div class="modal-box">
+    <div class="modal-head">
+      <h3>تسجيل وزن</h3>
+      <button class="icon-btn" data-close="weightModal">✕</button>
+    </div>
+    <form id="weightForm">
+      <input type="hidden" id="wPid">
+      <div class="form-row">
+        <label>الوزن (كجم)
+          <input type="number" id="wKg" step="0.1" min="10" max="300" inputmode="decimal" required>
+        </label>
+        <label>التاريخ
+          <input type="date" id="wDate" required>
+        </label>
+      </div>
+      <button type="submit" class="btn btn-primary btn-block">حفظ الوزن</button>
+    </form>
+  </div>
+</div>
+
+<!-- ===== مودال ترقية الحزام ===== -->
+<div class="modal" id="beltModal">
+  <div class="modal-box">
+    <div class="modal-head">
+      <h3>ترقية حزام</h3>
+      <button class="icon-btn" data-close="beltModal">✕</button>
+    </div>
+    <form id="beltForm">
+      <input type="hidden" id="bPid">
+      <label>الحزام الجديد
+        <select id="bBelt">
+          <option>أبيض</option>
+          <option>أصفر</option>
+          <option>برتقالي</option>
+          <option>أخضر</option>
+          <option>أزرق</option>
+          <option>بني</option>
+          <option>أسود</option>
+        </select>
+      </label>
+      <label>تاريخ الترقية
+        <input type="date" id="bDate" required>
+      </label>
+      <label>ملاحظة (اختياري)
+        <input type="text" id="bNote" placeholder="الامتحان كان فين / الدرجة">
+      </label>
+      <button type="submit" class="btn btn-primary btn-block">حفظ الترقية</button>
+    </form>
+  </div>
+</div>
+
+<!-- ===== مودال التأكيد ===== -->
+<div class="modal" id="confirmModal">
+  <div class="modal-box modal-box-sm">
+    <h3 id="confirmTitle">تأكيد</h3>
+    <p id="confirmMsg" class="muted"></p>
+    <div class="btn-row">
+      <button class="btn btn-danger" id="confirmYes">تأكيد</button>
+      <button class="btn btn-ghost" data-close="confirmModal">إلغاء</button>
+    </div>
+  </div>
+</div>
+
+<!-- ===== شاشة الدخول ===== -->
+<div id="loginGate">
+  <div class="login-box" id="loginBox">
+    <img src="icons/icon.png" class="login-logo" alt="Capitano">
+    <h1>Capitano</h1>
+    <p class="login-sub">إدارة لعيبة الكيك بوكسينج</p>
+
+    <div id="loginSetup" style="display:none">
+      <p class="login-sub">اعمل رمز دخول عشان محدش يفتح التطبيق غيرك</p>
+      <label>رمز الدخول
+        <input type="password" id="newPin" autocomplete="new-password">
+      </label>
+      <label>كرر الرمز
+        <input type="password" id="newPin2" autocomplete="new-password">
+      </label>
+      <label>تلميح يساعدك تفتكره (بيظهر لو نسيت)
+        <input type="text" id="pinHint" placeholder="مثلاً: رقم تليفون بيتك؟">
+      </label>
+      <label class="check-row">
+        <input type="checkbox" id="keepLogin" checked>
+        <span>افضلني مسجل على الجهاز ده</span>
+      </label>
+      <button class="btn btn-primary btn-block" id="setupBtn">تفعيل رمز الدخول</button>
+    </div>
+
+    <div id="loginUnlock" style="display:none">
+      <label>رمز الدخول
+        <input type="password" id="pinInput" autocomplete="current-password">
+      </label>
+      <p class="muted small" id="hintShow"></p>
+      <label class="check-row">
+        <input type="checkbox" id="keepLogin2" checked>
+        <span>افضلني مسجل على الجهاز ده</span>
+      </label>
+      <button class="btn btn-primary btn-block" id="unlockBtn">دخول</button>
+      <button class="btn-link" id="forgotBtn">نسيت الرمز؟</button>
+      <div id="forgotArea" style="display:none">
+        <p class="small" style="color:var(--orange);margin:10px 0">⚠️ إعادة التعيين بتمسح كل البيانات (لعيبة، اشتراكات، حضور). نزّل نسخة احتياطية الأول لو متاحة.</p>
+        <button class="btn btn-danger btn-block" id="resetBtn">مسح كل البيانات وإعادة التعيين</button>
+      </div>
+    </div>
+
+    <p id="loginError" class="login-error"></p>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script src="js/app.js"></script>
+<script>
+  if ('serviceWorker' in navigator) {
+    window.addEventListener('load', () => {
+      const hadSW = !!navigator.serviceWorker.controller;
+      navigator.serviceWorker.register('sw.js').catch(() => {});
+      let refreshing = false;
+      navigator.serviceWorker.addEventListener('controllerchange', () => {
+        if (refreshing || !hadSW) return;
+        refreshing = true;
+        location.reload();
+      });
+    });
+  }
+</script>
+</body>
+</html>

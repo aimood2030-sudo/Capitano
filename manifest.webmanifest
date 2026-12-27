@@ -1,0 +1,21 @@
+{
+  "name": "Capitano — إدارة لعيبة الكيك بوكسينج",
+  "short_name": "Capitano",
+  "description": "سيستم إدارة لعيبة واشتراكات الكيك بوكسينج في كل الأماكن",
+  "start_url": ".",
+  "scope": ".",
+  "display": "standalone",
+  "orientation": "portrait",
+  "dir": "rtl",
+  "lang": "ar",
+  "background_color": "#0e0e11",
+  "theme_color": "#0e0e11",
+  "icons": [
+    {
+      "src": "icons/icon.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}
