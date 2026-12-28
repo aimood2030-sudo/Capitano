@@ -201,6 +201,7 @@ function renderBriefing() {
 /* ================= الرئيسية ================= */
 function renderHome() {
   renderBackupRemind();
+  if ($('helloSub')) $('helloSub').textContent = DAYS_AR[new Date().getDay()] + ' ' + new Date().getDate() + ' ' + MONTHS_AR[new Date().getMonth()] + ' — ده وضع شغلك النهارده';
   renderBriefing();
   const today = todayStr(), m = monthStr();
   const active = db.subs.filter(s => daysBetween(today, s.end) >= 0 && daysBetween(today, s.end) > 7).length;
@@ -1678,9 +1679,33 @@ function init() {
   applyRoleUI();
   renderAll();
   switchTab('home');
+  // ربط تلقائي بعد بوابة السيرفر: تسجيل دخول الموقع بيجهز الجهاز للمزامنة فوراً
+  try {
+    const g = JSON.parse(localStorage.getItem('capitano_gate_login') || 'null');
+    if (g && g.token && !syncOn() && !localStorage.getItem('capitano_gate_optout')) {
+      syncCfg = { url: location.protocol.startsWith('http') ? location.origin : '', username: g.username, token: g.token, role: g.role, lastSync: null };
+      syncSaveCfg();
+      localStorage.removeItem('capitano_gate_login');
+      applyRoleUI();
+    }
+  } catch (e) {}
   if (syncOn()) {
     syncPull(true).then(() => { syncListen(); renderSyncCard(); });
+  } else if (location.protocol.startsWith('http') && !localStorage.getItem('capitano_gate_optout')) {
+    // أول جهاز مش متصل: لو السيرفر موجود نطلب الاتصال (بيانات مشتركة للكل)
+    probeServer().then(h => { if (h) showConnectGate(''); });
   }
+  bindConnectGate();
+  // رجوع للتطبيق = سحب أي جديد + دفع أي معلق فوراً (حتى التطبيق المثبت يفضل محدث)
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden || !syncOn()) return;
+    // رجوع للتطبيق: التعديل المعلق يندفع الأول وبعدها نسحب — الترتيب ده بيمنع ضياع البيانات
+    if (syncPushTimer) { clearTimeout(syncPushTimer); syncPushTimer = null; syncPush().then(() => syncPull(true)); }
+    else syncPull(true);
+  });
+  window.addEventListener('pagehide', () => {
+    if (syncOn() && syncPushTimer) { clearTimeout(syncPushTimer); syncPushTimer = null; syncPush(); }
+  });
 }
 
 /* ================= المزامنة بين الأجهزة ☁️ ================= */
@@ -1691,6 +1716,13 @@ try { syncCfg = JSON.parse(localStorage.getItem(SYNC_KEY) || 'null'); } catch (e
 let syncPushTimer = null;
 let syncEs = null;
 let syncPulling = false;
+/* طابور واحد يرقّم السحب والدفع — التشابك بينهم هو اللي كان ممكن يضيّع بيانات */
+let syncChain = Promise.resolve();
+function syncQueue(fn) {
+  const p = syncChain.then(fn, fn);
+  syncChain = p.then(() => {}, () => {});
+  return p;
+}
 
 function syncSaveCfg() {
   if (syncCfg) localStorage.setItem(SYNC_KEY, JSON.stringify(syncCfg));
@@ -1717,8 +1749,9 @@ function applyRoleUI() {
   });
 }
 
-async function syncPush() {
-  if (!syncCanWrite()) return;
+function syncPush() {
+  if (!syncCanWrite()) return Promise.resolve();
+  return syncQueue(async () => {
   try {
     const r = await syncApi('/api/db', {
       method: 'POST',
@@ -1729,7 +1762,8 @@ async function syncPush() {
       // السيرفر شايف نسخة أحدث — جهاز الكابتن هو المرجع: ناخد رقم المراجعة وندفع تاني
       const j = await r.json().catch(() => ({}));
       db._rev = j.currentRev || ((db._rev || 0) + 1);
-      return syncPush();
+      syncPush(); // إعادة الدفع في الطابور — من غير استدعاء متداخل يجمّد السلسلة
+      return;
     }
     if (r.ok) {
       const j = await r.json();
@@ -1739,17 +1773,19 @@ async function syncPush() {
       renderSyncCard();
     }
   } catch (e) { /* أوفلاين — هنجرب مع أول تعديل جاي */ }
+  });
 }
 
 function scheduleSync() {
   if (!syncCanWrite()) return;
   clearTimeout(syncPushTimer);
-  syncPushTimer = setTimeout(syncPush, 1200);
+  syncPushTimer = setTimeout(() => { syncPushTimer = null; syncPush(); }, 1200);
 }
 
-async function syncPull(silent) {
-  if (!syncOn() || syncPulling) return;
+function syncPull(silent) {
+  if (!syncOn() || syncPulling) return Promise.resolve();
   syncPulling = true;
+  return syncQueue(async () => {
   try {
     const r = await syncApi('/api/db');
     if (r.status === 401) {
@@ -1759,11 +1795,17 @@ async function syncPull(silent) {
       syncSaveCfg();
       applyRoleUI();
       renderSyncCard();
-      toast('جلسة المزامنة انتهت — اربط الجهاز تاني');
+      showConnectGate('جلسة انتهت — سجل دخول تاني');
       return;
     }
     const j = await r.json();
     if (j.data && (j.rev > 0 || (j.data.players && j.data.players.length))) {
+      if ((db._rev || 0) < j.rev && syncPushTimer) {
+        // فيه تعديلات محلية لسه ما اندفعتش — نpushها الأول وبعدها نسحب تاني (مفيش حاجة بتضيع)
+        clearTimeout(syncPushTimer); syncPushTimer = null;
+        syncPush().then(() => syncPull(true));
+        return;
+      }
       if ((db._rev || 0) < j.rev) {
         db = j.data;
         db.parentLinks = db.parentLinks || {};
@@ -1772,10 +1814,10 @@ async function syncPull(silent) {
         renderAll();
         if (!silent) toast('اتحدّثت البيانات من السحابة ☁️');
       } else if ((db._rev || 0) > j.rev) {
-        return syncPush(); // الجهاز ده أحدث — يدفع نسخته
+        syncPush(); return; // الجهاز ده أحدث — يدفع نسخته
       }
     } else if (syncCanWrite() && db.players.length) {
-      return syncPush(); // السيرفر لسه فاضي — أول جهاز يدفع نسخته
+      syncPush(); return; // السيرفر لسه فاضي — أول جهاز يدفع نسخته
     }
     if (syncCfg) { syncCfg.lastSync = new Date().toISOString(); syncSaveCfg(); }
     renderSyncCard();
@@ -1784,6 +1826,7 @@ async function syncPull(silent) {
   } finally {
     syncPulling = false;
   }
+  });
 }
 
 function syncListen() {
@@ -1814,7 +1857,165 @@ function parentURL(pid) {
   return syncBase() + '/parent/' + t;
 }
 
+/* لوحة المستخدمين (للمالك) */
+function openUsersPanel() {
+  $('uMsg').textContent = '';
+  $('uResetArea').style.display = 'none';
+  $('uNewUser').value = '';
+  $('uNewPass').value = '';
+  renderUsersPanel();
+  openModal('usersModal');
+}
+
+function renderUsersPanel() {
+  const box = $('usersList');
+  if (!box) return;
+  box.innerHTML = '<p class="muted small">جاري التحميل...</p>';
+  fetch(syncBase() + '/api/accounts', { headers: { Authorization: 'Bearer ' + syncCfg.token } })
+    .then(r => r.json())
+    .then(j => {
+      const list = j.accounts || [];
+      if (!box.isConnected) return;
+      box.innerHTML = list.map(a => {
+        const when = a.createdAt ? new Date(a.createdAt).toLocaleDateString('ar-EG') : '';
+        const owner = a.role === 'owner';
+        return `<div class="user-row">
+          <div class="avatar">${esc((a.username || '؟').charAt(0))}</div>
+          <div class="user-main">
+            <h3>${esc(a.username)} ${owner ? '<span class="badge orange">👑 المالك</span>' : '<span class="badge blue">🥊 مدرب</span>'}</h3>
+            <div class="pc-meta">${owner ? 'حسابك — بتدخل بيه من بوابة الموقع' : 'اتضاف ' + when}</div>
+          </div>
+          ${owner ? '' : `<div class="pc-actions">
+            <button class="btn btn-ghost btn-sm" data-ureset="${esc(a.username)}">🔑</button>
+            <button class="btn btn-danger-ghost btn-sm" data-udel="${esc(a.username)}">🗑️</button>
+          </div>`}
+        </div>`;
+      }).join('');
+      box.querySelectorAll('[data-udel]').forEach(b => b.addEventListener('click', () => {
+        askConfirm('حذف الحساب', 'متأكد من حذف حساب "' + b.dataset.udel + '"؟ مش هيعرف يدخل الموقع أو التطبيق تاني.', () => {
+          fetch(syncBase() + '/api/accounts?username=' + encodeURIComponent(b.dataset.udel), {
+            method: 'DELETE', headers: { Authorization: 'Bearer ' + syncCfg.token }
+          }).then(r => r.json()).then(j => {
+            if (j.ok) { toast('اتشال الحساب'); renderUsersPanel(); }
+            else { $('uMsg').textContent = j.error || 'حصلت مشكلة'; }
+          }).catch(() => { $('uMsg').textContent = 'مش قادر أوصل للسيرفر'; });
+        });
+      }));
+      box.querySelectorAll('[data-ureset]').forEach(b => b.addEventListener('click', () => {
+        $('uResetArea').style.display = 'block';
+        $('uResetName').textContent = b.dataset.ureset;
+        $('uResetPass').value = '';
+        $('uResetPass').focus();
+      }));
+    })
+    .catch(() => { box.innerHTML = '<p class="muted small">مش قادر يجيب القايمة من السيرفر.</p>'; });
+}
+
+if ($('uAddBtn')) $('uAddBtn').addEventListener('click', () => {
+  const u = $('uNewUser').value.trim(), p = $('uNewPass').value;
+  if (!u || !p) { $('uMsg').textContent = 'كمّل الاسم وكلمة السر'; return; }
+  if (p.length < 4) { $('uMsg').textContent = 'كلمة السر 4 حروف على الأقل'; return; }
+  fetch(syncBase() + '/api/accounts', {
+    method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + syncCfg.token },
+    body: JSON.stringify({ username: u, password: p })
+  }).then(r => r.json()).then(j => {
+    if (j.ok) { toast('اتضاف الحساب 🥊'); $('uNewUser').value = ''; $('uNewPass').value = ''; $('uMsg').textContent = ''; renderUsersPanel(); }
+    else $('uMsg').textContent = j.error || 'حصلت مشكلة';
+  }).catch(() => { $('uMsg').textContent = 'مش قادر أوصل للسيرفر'; });
+});
+
+if ($('uResetBtn')) $('uResetBtn').addEventListener('click', () => {
+  const u = $('uResetName').textContent, np = $('uResetPass').value;
+  if (!np || np.length < 4) { $('uMsg').textContent = 'الكلمة الجديدة 4 حروف على الأقل'; return; }
+  fetch(syncBase() + '/api/accounts/reset', {
+    method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + syncCfg.token },
+    body: JSON.stringify({ username: u, newPass: np })
+  }).then(r => r.json()).then(j => {
+    if (j.ok) { toast('اتصفرت كلمة السر 🔑'); $('uResetArea').style.display = 'none'; $('uMsg').textContent = ''; }
+    else $('uMsg').textContent = j.error || 'حصلت مشكلة';
+  }).catch(() => { $('uMsg').textContent = 'مش قادر أوصل للسيرفر'; });
+});
+
+if ($('uResetCancel')) $('uResetCancel').addEventListener('click', () => { $('uResetArea').style.display = 'none'; });
+
 /* كارت المزامنة في الإعدادات */
+/* شاشة الاتصال داخل التطبيق: كل جهاز بيتصل بنفسه (يوزر + باسورد بس) */
+function showConnectGate(msg) {
+  const g = $('connectGate');
+  if (!g) return;
+  $('connectMsg').textContent = msg || '';
+  $('cUser').value = '';
+  $('cPass').value = '';
+  g.classList.add('show');
+  setTimeout(() => { try { $('cUser').focus(); } catch (e) {} }, 150);
+}
+
+function hideConnectGate() {
+  const g = $('connectGate');
+  if (g) g.classList.remove('show');
+}
+
+async function probeServer() {
+  // السيرفر موجود؟ (مع مهلة قصيرة — لو أوف لاين يكمل محلي عادي)
+  try {
+    const ctl = new AbortController();
+    const t = setTimeout(() => ctl.abort(), 1800);
+    const h = await fetch(location.origin + '/api/health', { signal: ctl.signal }).then(r => r.json());
+    clearTimeout(t);
+    return h;
+  } catch (e) { return null; }
+}
+
+function bindConnectGate() {
+  if (!$('connectGate')) return;
+  $('cConnectBtn').addEventListener('click', async () => {
+    const u = $('cUser').value.trim(), p = $('cPass').value, msg = $('connectMsg');
+    if (!u || !p) { msg.textContent = 'اكتب اسم المستخدم وكلمة السر'; return; }
+    msg.textContent = 'جاري الاتصال...';
+    try {
+      const r = await fetch(location.origin + '/api/login', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ username: u, password: p })
+      });
+      const j = await r.json();
+      if (!r.ok) {
+        msg.textContent = j.error || 'حصلت مشكلة';
+        const box = $('connectBox');
+        box.classList.add('shake'); setTimeout(() => box.classList.remove('shake'), 400);
+        return;
+      }
+      syncCfg = { url: location.origin, username: j.username, token: j.token, role: j.role, lastSync: null };
+      syncSaveCfg();
+      localStorage.removeItem('capitano_gate_optout');
+      applyRoleUI();
+      hideConnectGate();
+      renderAll();
+      await syncPull(false);
+      syncListen();
+      toast('اتصلت ☁️ بياناتك على السيرفر من دلوقتي');
+    } catch (e) {
+      msg.textContent = 'مش قادر أوصل للسيرفر — جرب تاني';
+    }
+  });
+  $('cPass').addEventListener('keydown', e => { if (e.key === 'Enter') $('cConnectBtn').click(); });
+  $('cSkipBtn').addEventListener('click', () => {
+    // شغل محلي: من غير سيرفر — يقدر يتصل في أي وقت من الإعدادات
+    localStorage.setItem('capitano_gate_optout', '1');
+    hideConnectGate();
+    toast('شغل محلي — بتقدر تتصل من الإعدادات في أي وقت');
+  });
+}
+
+function logoutFromSite() {
+  fetch(location.origin + '/api/logout', { method: 'POST' }).catch(() => {});
+  try { if (syncEs) syncEs.close(); } catch (e) {}
+  syncEs = null;
+  syncCfg = null;
+  syncSaveCfg();
+  toast('بتخرج من الموقع...');
+  setTimeout(() => location.reload(), 300);
+}
+
 function renderSyncCard() {
   const body = $('syncBody');
   if (!body) return;
@@ -1823,128 +2024,46 @@ function renderSyncCard() {
     const last = syncCfg.lastSync ? new Date(syncCfg.lastSync).toLocaleString('ar-EG') : 'لسه';
     body.innerHTML = `
       <div class="sync-status"><span class="sync-dot on"></span> متصل — ${esc(syncCfg.username)} (${roleLbl})</div>
-      <p class="muted small">آخر مزامنة: ${esc(last)} • المراجعة ${db._rev || 0}</p>
-      <div class="btn-row">
-        <button class="btn btn-ghost btn-sm" id="syncNowBtn">🔄 مزامنة دلوقتي</button>
-        <button class="btn btn-danger-ghost btn-sm" id="syncOffBtn">فصل الجهاز</button>
+      <p class="muted small">بياناتك متخزنة على السيرفر وبتتزامن تلقائياً • آخر مزامنة: ${esc(last)}</p>
+      ${syncCfg.role === 'owner' ? '<button class="btn btn-ghost btn-block" id="usersOpenBtn">👥 لوحة المستخدمين</button>' : ''}
+      <button class="btn-link" id="pwToggle">🔑 تغيير كلمة سر الحساب</button>
+      <div id="pwArea" style="display:none">
+        <label>كلمة السر الحالية<input id="pwOld" type="password" dir="ltr" style="text-align:left" autocomplete="current-password"></label>
+        <label>الجديدة<input id="pwNew" type="password" dir="ltr" style="text-align:left" autocomplete="new-password"></label>
+        <label>تأكيد الجديدة<input id="pwNew2" type="password" dir="ltr" style="text-align:left" autocomplete="new-password"></label>
+        <button class="btn btn-primary btn-sm" id="pwSaveBtn">احفظ</button>
+        <p class="muted small" id="pwMsg"></p>
       </div>
-      <div id="syncOwnerArea" style="margin-top:10px"></div>
-      <div id="syncAudit"></div>`;
-    $('syncNowBtn').addEventListener('click', async () => {
-      await syncPull(false);
-      syncPush();
-      toast('اتعملت مزامنة ☁️');
+      <button class="btn btn-danger-ghost btn-block" id="gateLogoutBtn">🚪 خروج من الموقع</button>`;
+    if ($('usersOpenBtn')) $('usersOpenBtn').addEventListener('click', openUsersPanel);
+    $('pwToggle').addEventListener('click', () => {
+      const a = $('pwArea');
+      a.style.display = a.style.display === 'none' ? 'block' : 'none';
     });
-    $('syncOffBtn').addEventListener('click', () => askConfirm('فصل المزامنة', 'الجهاز ده هيفضل شغال بالبيانات اللي عنده بس، ومش هيتحدث من باقي الأجهزة. متأكد؟', () => {
-      try { if (syncEs) syncEs.close(); } catch (e) {}
-      syncEs = null;
-      syncCfg = null;
-      syncSaveCfg();
-      applyRoleUI();
-      renderSyncCard();
-      toast('اتفصلت المزامنة');
-    }));
-    // المالك بس: إدارة حسابات المدربين المساعدين
-    if (syncCfg.role === 'owner') {
-      const area = $('syncOwnerArea');
-      fetch(syncBase() + '/api/accounts', { headers: { Authorization: 'Bearer ' + syncCfg.token } })
-        .then(r => r.json())
-        .then(j => {
-          const list = (j.accounts || []).filter(a => a.role !== 'owner');
-          area.innerHTML = `
-            <h3 style="margin:0 0 6px;font-size:.9rem">المدربين المساعدين</h3>
-            ${list.length ? list.map(a => `<div class="wt-row"><span>🥊 ${esc(a.username)}</span><button class="btn-link" data-delacc="${esc(a.username)}">شيل</button></div>`).join('') : '<p class="muted small">لسه مفيش — ضيف حساب لمدرب يساعدك في الحضور والاشتراكات (مش هيشوف الفلوس ولا الإعدادات).</p>'}
-            <div class="btn-row" style="margin-top:6px">
-              <input id="coachUser" placeholder="اسم المدرب" dir="ltr" style="text-align:left;flex:1">
-              <input id="coachPass" placeholder="كلمة سر (4+)" type="password" dir="ltr" style="text-align:left;flex:1">
-              <button class="btn btn-primary btn-sm" id="coachAddBtn">➕ ضيف</button>
-            </div>
-            <p class="muted small" id="coachMsg"></p>`;
-          area.querySelectorAll('[data-delacc]').forEach(b => b.addEventListener('click', () => {
-            fetch(syncBase() + '/api/accounts?username=' + encodeURIComponent(b.dataset.delacc), {
-              method: 'DELETE', headers: { Authorization: 'Bearer ' + syncCfg.token }
-            }).then(r => r.json()).then(j => {
-              if (j.ok) { toast('اتشال الحساب'); renderSyncCard(); }
-              else toast(j.error || 'حصلت مشكلة');
-            }).catch(() => toast('مش قادر أوصل للسيرفر'));
-          }));
-          $('coachAddBtn').addEventListener('click', () => {
-            const cu = $('coachUser').value.trim(), cp = $('coachPass').value;
-            if (!cu || !cp) { $('coachMsg').textContent = 'كمّل الاسم وكلمة السر'; return; }
-            fetch(syncBase() + '/api/accounts', {
-              method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + syncCfg.token },
-              body: JSON.stringify({ username: cu, password: cp })
-            }).then(r => r.json()).then(j => {
-              if (j.ok) { toast('اتضاف حساب المدرب 🥊'); renderSyncCard(); }
-              else $('coachMsg').textContent = j.error || 'حصلت مشكلة';
-            }).catch(() => { $('coachMsg').textContent = 'مش قادر أوصل للسيرفر'; });
-          });
-        })
-        .catch(() => {});
-    }
-    // سجل التعديلات (آخر تحديثات السيرفر)
-    fetch(syncBase() + '/api/audit', { headers: { Authorization: 'Bearer ' + syncCfg.token } })
-      .then(r => r.json())
-      .then(j => {
-        const auditEl = $('syncAudit');
-        if (!auditEl || !j.audit) return;
-        auditEl.innerHTML = j.audit.length
-          ? `<h3 style="margin:10px 0 6px;font-size:.9rem">سجل التعديلات على السيرفر</h3>` +
-            j.audit.slice(0, 5).map(a => {
-              const d = new Date(a.at);
-              const when = d.toLocaleDateString('ar-EG') + ' ' + d.toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' });
-              return `<div class="wt-row"><span class="muted small">#${a.rev} — ${esc(a.by)}</span><span class="muted small">${esc(when)} • ${a.players} لاعب • ${a.att} حضور</span></div>`;
-            }).join('')
-          : '';
-      })
-      .catch(() => {});
+    $('pwSaveBtn').addEventListener('click', () => {
+      const m = $('pwMsg');
+      const o = $('pwOld').value, n1 = $('pwNew').value, n2 = $('pwNew2').value;
+      if (!o || !n1) { m.textContent = 'كمّل كلمة السر الحالية والجديدة'; return; }
+      if (n1 !== n2) { m.textContent = 'التأكيد مش مطابق للجديدة'; return; }
+      if (n1.length < 4) { m.textContent = 'الجديدة لازم 4 حروف على الأقل'; return; }
+      fetch(syncBase() + '/api/password', {
+        method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + syncCfg.token },
+        body: JSON.stringify({ oldPass: o, newPass: n1 })
+      }).then(r => r.json()).then(j => {
+        if (j.ok) { toast('اتغيرت كلمة السر 🔑'); $('pwOld').value = ''; $('pwNew').value = ''; $('pwNew2').value = ''; $('pwArea').style.display = 'none'; }
+        else m.textContent = j.error || 'حصلت مشكلة';
+      }).catch(() => { m.textContent = 'مش قادر أوصل للسيرفر'; });
+    });
+    $('gateLogoutBtn').addEventListener('click', logoutFromSite);
     return;
   }
-  const base = (location.protocol.startsWith('http') ? location.origin : '');
   body.innerHTML = `
-    <p class="muted small">اربط الجهاز ده بحساب السيرفر: نفس الحساب على أي تليفون هيلاقي نفس البيانات، وأي تعديل بيروح لكل الأجهزة.</p>
-    <label>عنوان السيرفر<input id="syncUrl" dir="ltr" style="text-align:left" placeholder="https://capitano.example.com"></label>
-    <label>اسم المستخدم<input id="syncUser" dir="ltr" style="text-align:left" autocomplete="username"></label>
-    <label>كلمة السر<input id="syncPass" type="password" dir="ltr" style="text-align:left" autocomplete="current-password"></label>
-    <div id="syncSetupExtra" style="display:none">
-      <label>تأكيد كلمة السر<input id="syncPass2" type="password" dir="ltr" style="text-align:left"></label>
-      <p class="muted small">أول تشغيل للسيرفر: الحساب اللي هتعمله هنا هو حساب المالك 👑 (هو اللي بيقدر يضيف حسابات باقي المدربين لاحقاً).</p>
-    </div>
-    <button class="btn btn-primary btn-block" id="syncLoginBtn">🔗 ربط الجهاز</button>
-    <p class="muted small" id="syncMsg"></p>`;
-  if (base) $('syncUrl').value = base;
-  $('syncLoginBtn').addEventListener('click', async () => {
-    const url = $('syncUrl').value.trim().replace(/\/+$/, '');
-    const username = $('syncUser').value.trim();
-    const password = $('syncPass').value;
-    const msg = $('syncMsg');
-    if (!url || !username || !password) { msg.textContent = 'كمّل البيانات الأول'; return; }
-    msg.textContent = 'جاري الاتصال...';
-    try {
-      const h = await fetch(url + '/api/health').then(r => r.json());
-      const isSetup = !h.hasOwner;
-      if (isSetup) {
-        const p2 = $('syncPass2') ? $('syncPass2').value : '';
-        if (p2 !== password) { msg.textContent = 'التأكيد مش مطابق لكلمة السر'; return; }
-      }
-      const r = await fetch(url + (isSetup ? '/api/setup' : '/api/login'), {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ username, password })
-      });
-      const j = await r.json();
-      if (!r.ok) { msg.textContent = j.error || 'حصلت مشكلة'; return; }
-      syncCfg = { url, username: j.username, token: j.token, role: j.role, lastSync: null };
-      syncSaveCfg();
-      applyRoleUI();
-      await syncPull(true);
-      syncListen();
-      toast('اتربط الجهاز ☁️ ' + (j.role === 'owner' ? '(مالك 👑)' : '(مدرب مساعد 🥊)'));
-      renderAll();
-      renderSyncCard();
-    } catch (e) {
-      msg.textContent = 'مش قادر أوصل للسيرفر — راجع العنوان';
-    }
+    <div class="sync-status"><span class="sync-dot"></span> الجهاز مش متصل بالسيرفر</div>
+    <p class="muted small">شغال محلي على الجهاز ده بس وبياناتك هنا. عشان تزامن بين تليفوناتك: سجل دخول بحسابك — هيتصل ويستنسخ تلقائياً.</p>
+    <button class="btn btn-primary btn-block" id="reloginBtn">🔐 دخول / إعادة الاتصال</button>`;
+  $('reloginBtn').addEventListener('click', () => {
+    localStorage.removeItem('capitano_gate_optout');
+    location.reload();
   });
 }
 

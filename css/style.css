@@ -228,12 +228,22 @@ h3 { font-size: 1.02rem; font-weight: 800; }
 .modal input[type="month"], .modal input[type="time"], .modal input[type="password"],
 .modal select, .modal textarea,
 .att-controls select, .att-controls input[type="date"], .att-controls input[type="month"] {
-  width: 100%; margin-top: 6px; padding: 12px 14px;
+  width: 100%; margin-top: 6px; padding: 13px 15px;
   background: var(--card); border: 1px solid var(--line);
-  border-radius: 12px; outline: none; color: var(--text); font-size: 1rem;
+  border-radius: 14px; outline: none; color: var(--text); font-size: 1.05rem;
+  transition: border-color .15s, box-shadow .15s;
 }
 .modal input:focus, .modal select:focus, .modal textarea:focus,
-.att-controls select:focus, .att-controls input:focus { border-color: var(--accent); }
+.att-controls select:focus, .att-controls input:focus {
+  border-color: var(--accent); box-shadow: 0 0 0 3px rgba(255, 90, 60, .15);
+}
+.modal-box .modal-head { padding-bottom: 12px; border-bottom: 1px solid var(--line); margin-bottom: 18px; }
+.form-sec {
+  margin: 18px 0 10px; font-size: .78rem; font-weight: 800;
+  color: var(--accent); letter-spacing: .4px;
+  display: flex; align-items: center; gap: 10px;
+}
+.form-sec::after { content: ''; flex: 1; height: 1px; background: var(--line); }
 .modal select, .att-controls select { appearance: none; }
 .form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .check-row { display: flex !important; align-items: center; gap: 10px; font-size: .95rem !important; color: var(--text) !important; }
@@ -319,34 +329,59 @@ h3 { font-size: 1.02rem; font-weight: 800; }
 /* ===== شاشة الدخول ===== */
 #loginGate {
   position: fixed; inset: 0; z-index: 500;
-  background: var(--bg);
-  background-image: radial-gradient(ellipse 80% 40% at 50% -10%, rgba(255, 90, 60, .18), transparent);
+  background: linear-gradient(160deg, #0b0e13 0%, #141922 55%, #1a1216 100%);
   display: none; align-items: center; justify-content: center;
-  padding: 20px;
+  padding: 20px; overflow: hidden;
 }
 #loginGate.show { display: flex; }
+.gate-glow { position: absolute; border-radius: 50%; filter: blur(90px); opacity: .5; pointer-events: none; }
+.gate-glow.g1 { width: 340px; height: 340px; background: rgba(255, 90, 60, .35); top: -80px; right: -60px; animation: glowFloat 9s ease-in-out infinite alternate; }
+.gate-glow.g2 { width: 300px; height: 300px; background: rgba(255, 159, 67, .22); bottom: -70px; left: -50px; animation: glowFloat 11s ease-in-out infinite alternate-reverse; }
+@keyframes glowFloat { from { transform: translateY(0) scale(1); } to { transform: translateY(24px) scale(1.08); } }
+.gate-ropes { position: absolute; bottom: 34px; left: 0; right: 0; display: flex; flex-direction: column; gap: 7px; opacity: .35; pointer-events: none; }
+.gate-ropes span { height: 3px; border-radius: 3px; }
+.gate-ropes span:nth-child(1) { background: linear-gradient(90deg, transparent, rgba(255,90,60,.7), transparent); }
+.gate-ropes span:nth-child(2) { background: linear-gradient(90deg, transparent, rgba(255,159,67,.55), transparent); }
+.gate-ropes span:nth-child(3) { background: linear-gradient(90deg, transparent, rgba(255,90,60,.35), transparent); }
 .login-box {
-  width: 100%; max-width: 380px; text-align: center;
-  background: var(--bg-2); border: 1px solid var(--line);
-  border-radius: 24px; padding: 30px 24px 24px;
-  box-shadow: 0 20px 60px rgba(0, 0, 0, .5);
+  position: relative; width: 100%; max-width: 380px; text-align: center;
+  background: rgba(26, 32, 40, .82); border: 1px solid rgba(255, 255, 255, .08);
+  border-radius: 28px; padding: 32px 26px 22px;
+  box-shadow: 0 24px 70px rgba(0, 0, 0, .55), inset 0 1px 0 rgba(255, 255, 255, .06);
+  backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+  animation: gateIn .45s cubic-bezier(.2, .8, .25, 1);
 }
+@keyframes gateIn { from { opacity: 0; transform: translateY(26px) scale(.97); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .login-box, .gate-glow { animation: none !important; } }
 .login-box.shake { animation: shake .35s; }
 @keyframes shake { 0%, 100% { transform: none; } 20% { transform: translateX(8px); } 40% { transform: translateX(-8px); } 60% { transform: translateX(5px); } 80% { transform: translateX(-5px); } }
-.login-logo { width: 84px; height: 84px; border-radius: 22px; box-shadow: 0 10px 30px rgba(255, 90, 60, .4); }
-.login-box h1 { font-size: 1.7rem; font-weight: 900; margin-top: 14px; background: linear-gradient(90deg, var(--accent), var(--accent-2)); -webkit-background-clip: text; background-clip: text; color: transparent; }
-.login-sub { color: var(--muted); font-size: .82rem; margin: 4px 0 16px; }
+.login-logo-wrap {
+  width: 96px; height: 96px; margin: 0 auto; border-radius: 26px;
+  display: flex; align-items: center; justify-content: center;
+  background: radial-gradient(circle at 30% 25%, rgba(255, 90, 60, .28), rgba(255, 90, 60, .06));
+  box-shadow: 0 0 0 2px rgba(255, 90, 60, .35), 0 14px 40px rgba(255, 90, 60, .35);
+}
+.login-logo { width: 72px; height: 72px; border-radius: 18px; }
+.login-box h1 { font-size: 2rem; font-weight: 900; margin-top: 16px; letter-spacing: .5px; background: linear-gradient(90deg, var(--accent), var(--accent-2)); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.login-sub { color: var(--muted); font-size: .82rem; margin: 6px 0 14px; }
+.login-ropes { display: flex; flex-direction: column; gap: 5px; margin: 0 0 18px; opacity: .5; }
+.login-ropes span { height: 2px; border-radius: 2px; }
+.login-ropes span:nth-child(1) { background: linear-gradient(90deg, transparent, rgba(255,90,60,.8), transparent); }
+.login-ropes span:nth-child(2) { background: linear-gradient(90deg, transparent, rgba(255,159,67,.6), transparent); }
+.login-ropes span:nth-child(3) { background: linear-gradient(90deg, transparent, rgba(255,90,60,.4), transparent); }
 .login-box label { display: block; text-align: right; font-size: .85rem; font-weight: 700; color: var(--muted); margin-bottom: 12px; }
 .login-box label input {
-  width: 100%; margin-top: 6px; padding: 13px 14px;
-  background: var(--card); border: 1px solid var(--line);
-  border-radius: 12px; outline: none; color: var(--text);
-  font-size: 1.1rem; text-align: center; letter-spacing: .25em;
+  width: 100%; margin-top: 6px; padding: 14px;
+  background: rgba(12, 15, 20, .6); border: 1px solid rgba(255, 255, 255, .09);
+  border-radius: 14px; outline: none; color: var(--text);
+  font-size: 1.15rem; text-align: center; letter-spacing: .3em;
+  transition: border-color .15s, box-shadow .15s;
 }
-.login-box label input:focus { border-color: var(--accent); }
+.login-box label input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(255, 90, 60, .18); }
 .login-box .check-row { justify-content: center; margin-bottom: 14px; }
+.login-box .btn-block { padding: 14px; font-size: 1rem; border-radius: 14px; }
+.login-foot { color: rgba(139, 147, 161, .75); font-size: .72rem; margin-top: 18px; }
 .login-error { color: var(--red); font-weight: 700; font-size: .85rem; min-height: 1.3em; margin-top: 10px; }
-.btn-link { width: 100%; padding: 10px; margin-top: 4px; color: var(--muted); font-size: .85rem; text-decoration: underline; }
 
 /* ===== كارت الأمان ===== */
 .sec-card label { display: block; font-size: .85rem; font-weight: 700; color: var(--muted); margin-bottom: 10px; }
@@ -416,6 +451,11 @@ h3 { font-size: 1.02rem; font-weight: 800; }
   .stat-card .num { color: #111 !important; -webkit-text-fill-color: #111; }
 }
 
+/* ===== ترحيب الرئيسية ===== */
+.hello-row { margin: 2px 0 14px; }
+.hello-row h2 { font-size: 1.45rem; font-weight: 900; background: linear-gradient(90deg, var(--accent), var(--accent-2)); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.hello-row p { margin-top: 2px; }
+
 /* ===== البريفينج الذكي ===== */
 .brief-box { padding: 6px 14px; }
 .brief-row { display: flex; align-items: center; gap: 10px; padding: 10px 0; border-bottom: 1px solid rgba(255,255,255,.07); }
@@ -432,6 +472,23 @@ h3 { font-size: 1.02rem; font-weight: 800; }
 .att-badge.orange { background: rgba(255,159,67,.16); color: var(--orange); }
 .att-badge.yellow { background: rgba(241,196,15,.16); color: #f1c40f; }
 button.att-badge { cursor: pointer; }
+
+/* ===== لوحة المستخدمين ===== */
+.user-row { display: flex; align-items: center; gap: 10px; padding: 10px 0; border-bottom: 1px solid var(--line); }
+.user-row:last-child { border-bottom: none; }
+.user-main { flex: 1; min-width: 0; }
+.user-main h3 { font-size: .95rem; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+
+/* ===== شاشة الاتصال داخل التطبيق ===== */
+#connectGate {
+  position: fixed; inset: 0; z-index: 480;
+  background: linear-gradient(160deg, #0b0e13 0%, #141922 55%, #1a1216 100%);
+  display: none; align-items: center; justify-content: center; padding: 20px;
+}
+#connectGate.show { display: flex; }
+#connectGate .login-box { animation: gateIn .4s cubic-bezier(.2, .8, .25, 1); }
+#connectGate label input { text-align: left !important; letter-spacing: normal !important; font-size: 1rem !important; }
+#connectGate .login-error { min-height: 1.2em; }
 
 /* ===== المزامنة ===== */
 .sync-status { display: flex; align-items: center; gap: 8px; font-weight: 800; font-size: .9rem; }

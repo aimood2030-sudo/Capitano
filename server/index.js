@@ -33,7 +33,25 @@ const BACKUP_DIR = path.join(DATA_DIR, 'backups');
 const OLD_GYM = path.join(DATA_DIR, 'gym.json');
 const OLD_ACCOUNTS = path.join(DATA_DIR, 'accounts.json');
 const SECRET_FILE = path.join(DATA_DIR, 'secret.txt');
+/* ---------- إعدادات السيرفر من .env (من غير مكتبات) ---------- */
+function loadEnvFile() {
+  [path.join(__dirname, '.env'), path.join(ROOT, '.env')].forEach(f => {
+    try {
+      fs.readFileSync(f, 'utf8').split(/\r?\n/).forEach(line => {
+        if (line.trim().startsWith('#')) return;
+        const m = line.match(/^\s*([\w.]+)\s*=\s*(.*)\s*$/);
+        if (!m) return;
+        let v = m[2].trim();
+        if ((v.startsWith('"') && v.endsWith('"')) || (v.startsWith("'") && v.endsWith("'"))) v = v.slice(1, -1);
+        if (process.env[m[1]] === undefined) process.env[m[1]] = v;
+      });
+    } catch (e) {}
+  });
+}
+loadEnvFile();
 const PORT = +(process.env.PORT || 8000);
+const OWNER_USER = process.env.OWNER_USER || '';
+const OWNER_PASS = process.env.OWNER_PASS || '';
 const TOKEN_DAYS = 90;
 const BACKUP_INTERVAL = 6 * 3600e3;   // أقصى فترة بين نسختين
 const BACKUP_KEEP = 30;
@@ -213,6 +231,25 @@ function verifyAccount(username, password) {
   return ok ? acc : null;
 }
 
+/* ---------- المالك من .env ---------- */
+function ensureOwnerFromEnv() {
+  const owner = db.prepare("SELECT COUNT(*) AS n FROM accounts WHERE role='owner'").get().n;
+  if (owner > 0) { console.log('👑 حساب المالك موجود'); return; }
+  if (!OWNER_USER || !OWNER_PASS) {
+    console.log('⚠️ السيرفر لسه من غير حساب مالك — اعمل ملف server/.env فيه:');
+    console.log('   OWNER_USER=اسم-المستخدم');
+    console.log('   OWNER_PASS=كلمة-سر-قوية (8 حروف على الأقل)');
+    console.log('وبعدها أعد تشغيل السيرفر.');
+    return;
+  }
+  if (String(OWNER_PASS).length < 8) {
+    console.error('❌ OWNER_PASS لازم 8 حروف على الأقل — عدّل server/.env وشغّل من جديد');
+    process.exit(1);
+  }
+  createAccount(OWNER_USER, OWNER_PASS, 'owner');
+  console.log('👑 اتعمل حساب المالك "' + OWNER_USER + '" من إعدادات السيرفر (.env)');
+}
+
 /* ---------- توكنات ---------- */
 function signToken(username, issuedAt) {
   const sig = crypto.createHmac('sha256', secret).update(username + '.' + issuedAt).digest('hex');
@@ -239,6 +276,36 @@ function authUser(req) {
 /* ---------- بث لحظي (SSE) ---------- */
 const sseClients = new Set();
 const loginFails = new Map(); // تخمين كلمات السر: username → أوقات المحاولات الغلط
+
+/* ---------- جلسة الموقع (Cookie): بوابة الدخول للتطبيق ---------- */
+function parseCookies(req) {
+  const out = {};
+  (req.headers.cookie || '').split(';').forEach(part => {
+    const i = part.indexOf('=');
+    if (i > 0) { try { out[part.slice(0, i).trim()] = decodeURIComponent(part.slice(i + 1).trim()); } catch (e) {} }
+  });
+  return out;
+}
+function gateUser(req) {
+  const t = parseCookies(req)['cap_session'];
+  return t ? verifyToken(t) : null;
+}
+function cookieSecure(req) {
+  if (process.env.COOKIE_SECURE === '1') return true;
+  if (process.env.COOKIE_SECURE === '0') return false;
+  return req.headers['x-forwarded-proto'] === 'https';
+}
+function setSessionCookie(res, req, token, keep) {
+  const parts = ['cap_session=' + encodeURIComponent(token), 'Path=/', 'HttpOnly', 'SameSite=Lax'];
+  if (keep) parts.push('Max-Age=' + (30 * 86400));
+  if (cookieSecure(req)) parts.push('Secure');
+  res.setHeader('Set-Cookie', parts.join('; '));
+}
+function clearSessionCookie(res, req) {
+  const parts = ['cap_session=', 'Path=/', 'HttpOnly', 'SameSite=Lax', 'Max-Age=0'];
+  if (cookieSecure(req)) parts.push('Secure');
+  res.setHeader('Set-Cookie', parts.join('; '));
+}
 function broadcast(json) {
   const line = 'data: ' + JSON.stringify(json) + '\n\n';
   sseClients.forEach(res => { try { res.write(line); } catch {} });
@@ -311,13 +378,70 @@ ${lastBelt ? `<div class="card"><h2>🥋 الحزام</h2><div class="big">${esc
 </body></html>`;
 }
 
+/* ---------- صفحة بوابة الموقع: يوزر وباسورد قبل التطبيق ---------- */
+function gatePageHTML() {
+  return `<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Capitano — تسجيل الدخول</title>
+<link rel="stylesheet" href="/css/style.css">
+<style>
+body.gate-page { position: relative; min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 20px; overflow: hidden; background: linear-gradient(160deg, #0b0e13 0%, #141922 55%, #1a1216 100%); }
+body.gate-page label input { text-align: left !important; letter-spacing: normal !important; font-size: 1rem !important; }
+</style></head><body class="gate-page">
+<div class="gate-glow g1" aria-hidden="true"></div>
+<div class="gate-glow g2" aria-hidden="true"></div>
+<div class="gate-ropes" aria-hidden="true"><span></span><span></span><span></span></div>
+<div class="login-box" data-server-gate="1">
+  <div class="login-logo-wrap"><img src="/icons/icon.png" class="login-logo" alt="Capitano"></div>
+  <h1>Capitano</h1>
+  <p class="login-sub">النظام خاص بالكابتن — الدخول بحسابك</p>
+  <div class="login-ropes" aria-hidden="true"><span></span><span></span><span></span></div>
+  <label>اسم المستخدم<input id="gUser" autocomplete="username" dir="ltr" style="text-align:left"></label>
+  <label>كلمة السر<input id="gPass" type="password" autocomplete="current-password" dir="ltr" style="text-align:left"></label>
+  <label class="check-row"><input type="checkbox" id="gKeep" checked><span>افضلني داخل 30 يوم</span></label>
+  <button class="btn btn-primary btn-block" id="gateLoginBtn">🔐 تسجيل الدخول</button>
+  <p class="login-error" id="gateMsg"></p>
+  <p class="login-foot">🥊 Capitano — إدارة لعيبة الكيك بوكسينج</p>
+</div>
+<script>
+(async () => {
+  try {
+    const h = await fetch('/api/health').then(r => r.json());
+    if (h && h.hasOwner === false) document.getElementById('gateMsg').textContent = '⚠️ السيرفر لسه من غير حساب مالك — جهّز server/.env على السيرفر وأعد تشغيله';
+  } catch (e) {}
+  const doLogin = async () => {
+    const u = document.getElementById('gUser').value.trim();
+    const p = document.getElementById('gPass').value;
+    const msg = document.getElementById('gateMsg');
+    if (!u || !p) { msg.textContent = 'اكتب اسم المستخدم وكلمة السر'; return; }
+    msg.textContent = 'جاري الدخول...';
+    try {
+      const r = await fetch('/api/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ username: u, password: p, keepLogin: document.getElementById('gKeep').checked }) });
+      const j = await r.json();
+      if (!r.ok) {
+        msg.textContent = j.error || 'حصلت مشكلة';
+        const box = document.querySelector('.login-box');
+        box.classList.add('shake'); setTimeout(() => box.classList.remove('shake'), 400);
+        return;
+      }
+      localStorage.setItem('capitano_gate_login', JSON.stringify({ username: j.username, token: j.token, role: j.role }));
+      location.reload();
+    } catch (e) { msg.textContent = 'مشكلة اتصال — جرب تاني'; }
+  };
+  document.getElementById('gateLoginBtn').addEventListener('click', doLogin);
+  document.getElementById('gPass').addEventListener('keydown', e => { if (e.key === 'Enter') doLogin(); });
+})();
+</script>
+</body></html>`;
+}
+
 /* ---------- ثابتات الملفات ---------- */
 const MIME = {
   '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8',
   '.json': 'application/json; charset=utf-8', '.png': 'image/png', '.jpg': 'image/jpeg', '.svg': 'image/svg+xml',
   '.webmanifest': 'application/manifest+json', '.ico': 'image/x-icon'
 };
-function serveStatic(req, res, urlPath) {
+function serveStatic(req, res, urlPath, extraHeaders) {
   const safe = path.normalize(urlPath).replace(/^(\.\.[\/\\])+/, '');
   const file = path.join(ROOT, safe);
   if (!file.startsWith(ROOT)) { res.writeHead(403); return res.end(); }
@@ -325,10 +449,10 @@ function serveStatic(req, res, urlPath) {
     if (err) { res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' }); return res.end('مش موجود'); }
     const ext = path.extname(file).toLowerCase();
     const noCache = safe === 'index.html' || safe === 'sw.js' || safe === 'manifest.webmanifest';
-    res.writeHead(200, {
+    res.writeHead(200, Object.assign({
       'Content-Type': MIME[ext] || 'application/octet-stream',
       'Cache-Control': noCache ? 'no-cache' : 'public, max-age=86400'
-    });
+    }, extraHeaders || {}));
     res.end(buf);
   });
 }
@@ -362,14 +486,7 @@ async function handle(req, res) {
     return sendJSON(res, 200, { ok: true, hasOwner: owner > 0, rev: doc.rev, devices: sseClients.size, storage: 'sqlite' });
   }
 
-  if (p === '/api/setup' && req.method === 'POST') {
-    const owner = db.prepare("SELECT COUNT(*) AS n FROM accounts WHERE role='owner'").get().n;
-    if (owner > 0) return sendJSON(res, 403, { error: 'الحساب اتعمل من قبل' });
-    const b = await readBody(req);
-    if (!b.username || !b.password || String(b.password).length < 4) return sendJSON(res, 400, { error: 'اسم مستخدم وكلمة سر (4 حروف على الأقل)' });
-    createAccount(b.username, b.password, 'owner');
-    return sendJSON(res, 200, { token: signToken(b.username, Date.now()), role: 'owner', username: String(b.username) });
-  }
+  // ملاحظة أمنية: مفيش أي endpoint ينتج حساب مالك — الحساب بيتعمل من server/.env على السيرفر نفسه بس
 
   if (p === '/api/login' && req.method === 'POST') {
     const b = await readBody(req);
@@ -385,13 +502,32 @@ async function handle(req, res) {
       return sendJSON(res, 401, { error: 'اسم المستخدم أو كلمة السر غلط' });
     }
     loginFails.delete(key);
-    return sendJSON(res, 200, { token: signToken(acc.username, Date.now()), role: acc.role, username: acc.username });
+    const token = signToken(acc.username, Date.now());
+    setSessionCookie(res, req, token, b.keepLogin !== false);
+    return sendJSON(res, 200, { token, role: acc.role, username: acc.username });
   }
 
   if (p === '/api/me') {
     const user = authUser(req);
     if (!user) return sendJSON(res, 401, { error: 'جلسة منتهية' });
     return sendJSON(res, 200, { ...user, rev: doc.rev });
+  }
+
+  if (p === '/api/password' && req.method === 'POST') {
+    const user = authUser(req);
+    if (!user) return sendJSON(res, 401, { error: 'جلسة منتهية' });
+    const b = await readBody(req);
+    if (!b.oldPass || !b.newPass || String(b.newPass).length < 4) return sendJSON(res, 400, { error: 'كلمة السر الجديدة 4 حروف على الأقل' });
+    const acc = findAccount(user.username);
+    if (!acc || !crypto.timingSafeEqual(Buffer.from(acc.hash), Buffer.from(hashPassword(b.oldPass, acc.salt)))) return sendJSON(res, 400, { error: 'كلمة السر الحالية غلط' });
+    const salt = crypto.randomBytes(16).toString('hex');
+    db.prepare('UPDATE accounts SET salt=?, hash=? WHERE username=?').run(salt, hashPassword(b.newPass, salt), user.username);
+    return sendJSON(res, 200, { ok: true });
+  }
+
+  if (p === '/api/logout' && req.method === 'POST') {
+    clearSessionCookie(res, req);
+    return sendJSON(res, 200, { ok: true });
   }
 
   if (p === '/api/db' && req.method === 'GET') {
@@ -439,6 +575,20 @@ async function handle(req, res) {
     return sendJSON(res, 200, { ok: true, username: String(b.username), role: 'coach' });
   }
 
+  if (p === '/api/accounts/reset' && req.method === 'POST') {
+    // المالك بس: تصفير كلمة سر مدرب نسيها (المالك نفسه بيغيرها من 🔑 أو من .env)
+    const user = authUser(req);
+    if (!user || user.role !== 'owner') return sendJSON(res, 401, { error: 'للمالك بس' });
+    const b = await readBody(req);
+    const acc = findAccount(b.username);
+    if (!acc) return sendJSON(res, 404, { error: 'الحساب مش موجود' });
+    if (acc.role === 'owner') return sendJSON(res, 400, { error: 'كلمة سر المالك من ملف .env أو من 🔑 تغيير كلمة السر' });
+    if (!b.newPass || String(b.newPass).length < 4) return sendJSON(res, 400, { error: 'كلمة السر الجديدة 4 حروف على الأقل' });
+    const salt = crypto.randomBytes(16).toString('hex');
+    db.prepare('UPDATE accounts SET salt=?, hash=? WHERE username=?').run(salt, hashPassword(b.newPass, salt), String(b.username));
+    return sendJSON(res, 200, { ok: true });
+  }
+
   if (p === '/api/accounts' && req.method === 'DELETE') {
     const user = authUser(req);
     if (!user || user.role !== 'owner') return sendJSON(res, 401, { error: 'للمالك بس' });
@@ -468,8 +618,13 @@ async function handle(req, res) {
     return res.end(html);
   }
 
+  /* ---------- بوابة الموقع: يوزر وباسورد قبل فتح التطبيق ---------- */
+  if (p === '/' || p === '/index.html') {
+    if (gateUser(req)) return serveStatic(req, res, 'index.html', { 'X-Capitano-Auth': 'app', 'Cache-Control': 'no-cache' });
+    res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'X-Capitano-Auth': 'login' });
+    return res.end(gatePageHTML());
+  }
   /* ---------- الملفات ---------- */
-  if (p === '/' || p === '/index.html') return serveStatic(req, res, 'index.html');
   return serveStatic(req, res, p.slice(1));
 }
 
@@ -493,6 +648,7 @@ process.on('SIGINT', shutdown);
 
 /* ---------- التشغيل ---------- */
 migrateFromJSON();
+ensureOwnerFromEnv();
 maybeBackup(true);
 server.listen(PORT, '0.0.0.0', () => {
   const owner = db.prepare("SELECT COUNT(*) AS n FROM accounts WHERE role='owner'").get().n;

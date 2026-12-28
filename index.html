@@ -38,6 +38,10 @@
 
   <!-- ===== الرئيسية ===== -->
   <section id="tab-home" class="tab active">
+    <div class="hello-row">
+      <h2>أهلاً يا كابتن 👋</h2>
+      <p class="muted small" id="helloSub"></p>
+    </div>
     <div id="backupRemind" class="card remind-card" style="display:none">
       <p id="backupMsg"></p>
       <div class="btn-row">
@@ -155,7 +159,7 @@
       </div>
       </div>
 
-    <h2 class="section-title">المزامنة بين الأجهزة ☁️</h2>
+    <h2 class="section-title">الحساب والمستخدمين 👥</h2>
     <div class="card"><div id="syncBody"><p class="muted small">جاري التحميل...</p></div></div>
 
     <h2 class="section-title">أدوات البيانات</h2>
@@ -220,9 +224,11 @@
     </div>
     <form id="playerForm">
       <input type="hidden" id="pId">
+      <p class="form-sec">الأساسي</p>
       <label>الاسم *
         <input type="text" id="pName" required placeholder="مثال: أحمد محمد">
       </label>
+      <p class="form-sec">تفاصيل زيادة (اختياري)</p>
       <label>الرقم القومي
         <input type="text" id="pNationalId" inputmode="numeric" maxlength="14" placeholder="14 رقم" dir="ltr" style="text-align:right">
       </label>
@@ -489,10 +495,14 @@
 
 <!-- ===== شاشة الدخول ===== -->
 <div id="loginGate">
+  <div class="gate-glow g1" aria-hidden="true"></div>
+  <div class="gate-glow g2" aria-hidden="true"></div>
+  <div class="gate-ropes" aria-hidden="true"><span></span><span></span><span></span></div>
   <div class="login-box" id="loginBox">
-    <img src="icons/icon.png" class="login-logo" alt="Capitano">
+    <div class="login-logo-wrap"><img src="icons/icon.png" class="login-logo" alt="Capitano"></div>
     <h1>Capitano</h1>
     <p class="login-sub">إدارة لعيبة الكيك بوكسينج</p>
+    <div class="login-ropes" aria-hidden="true"><span></span><span></span><span></span></div>
 
     <div id="loginSetup" style="display:none">
       <p class="login-sub">اعمل رمز دخول عشان محدش يفتح التطبيق غيرك</p>
@@ -528,8 +538,48 @@
         <button class="btn btn-danger btn-block" id="resetBtn">مسح كل البيانات وإعادة التعيين</button>
       </div>
     </div>
+    <p class="login-foot">🥊 خاص بالكابتن — بيفتح على تليفونك بس</p>
 
     <p id="loginError" class="login-error"></p>
+  </div>
+</div>
+
+<div class="modal" id="usersModal">
+  <div class="modal-box">
+    <div class="modal-head">
+      <h3>لوحة المستخدمين 👥</h3>
+      <button class="icon-btn" data-close="usersModal">✕</button>
+    </div>
+    <p class="muted small">المدرب المساعد بيساعدك في اللعيبة والحضور والاشتراكات — مش بيشوف الفلوس ولا الإعدادات، وبيفتح الموقع بحسابه هو.</p>
+    <div id="usersList"></div>
+    <h3 style="margin:14px 0 8px;font-size:.95rem">➕ ضيف مدرب مساعد</h3>
+    <div class="form-row">
+      <label>اسم المستخدم<input id="uNewUser" dir="ltr" style="text-align:left" autocomplete="off"></label>
+      <label>كلمة السر<input id="uNewPass" type="password" dir="ltr" style="text-align:left" autocomplete="new-password"></label>
+    </div>
+    <button class="btn btn-primary btn-block" id="uAddBtn">ضيف الحساب</button>
+    <p class="muted small" id="uMsg"></p>
+    <div id="uResetArea" style="display:none">
+      <h3 style="margin:14px 0 8px;font-size:.95rem">🔑 تصفير كلمة سر: <span id="uResetName"></span></h3>
+      <label>كلمة السر الجديدة<input id="uResetPass" type="password" dir="ltr" style="text-align:left" autocomplete="new-password"></label>
+      <button class="btn btn-primary btn-block" id="uResetBtn">احفظ الكلمة الجديدة</button>
+      <button class="btn-link" id="uResetCancel">إلغاء</button>
+    </div>
+  </div>
+</div>
+
+<div id="connectGate">
+  <div class="login-box" id="connectBox">
+    <div class="login-logo-wrap"><img src="icons/icon.png" class="login-logo" alt="Capitano"></div>
+    <h1>اتصال بالسيرفر</h1>
+    <p class="login-sub" id="connectSub">سجل دخول بحسابك — بياناتك هتتخزن على السيرفر وتبقى مشتركة بين كل الأجهزة</p>
+    <div class="login-ropes" aria-hidden="true"><span></span><span></span><span></span></div>
+    <label>اسم المستخدم<input type="text" id="cUser" autocomplete="username" dir="ltr" style="text-align:left"></label>
+    <label>كلمة السر<input type="password" id="cPass" autocomplete="current-password" dir="ltr" style="text-align:left"></label>
+    <button class="btn btn-primary btn-block" id="cConnectBtn">🔗 اتصال</button>
+    <p class="login-error" id="connectMsg"></p>
+    <button class="btn-link" id="cSkipBtn">شغل محلي من غير سيرفر</button>
+    <p class="login-foot">🥊 Capitano</p>
   </div>
 </div>
 

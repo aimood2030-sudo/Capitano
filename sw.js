@@ -1,5 +1,5 @@
 /* Capitano — Service Worker للعمل بدون إنترنت */
-const CACHE = 'capitano-v15';
+const CACHE = 'capitano-v21';
 const ASSETS = [
   './',
   'index.html',
@@ -33,10 +33,13 @@ self.addEventListener('fetch', (e) => {
     e.respondWith(
       fetch(e.request)
         .then((res) => {
-          caches.open(CACHE).then((c) => {
-            c.put('./', res.clone());
-            c.put('index.html', res.clone());
-          }).catch(() => {});
+          // صفحة التطبيق بس اللي بتتكاش — صفحة تسجيل دخول السيرفر لأ (عشان الأوف لاين ميبوظش)
+          if (res.headers.get('x-capitano-auth') === 'app') {
+            caches.open(CACHE).then((c) => {
+              c.put('./', res.clone());
+              c.put('index.html', res.clone());
+            }).catch(() => {});
+          }
           return res;
         })
         .catch(() => caches.match('index.html'))
