@@ -472,6 +472,31 @@
   </div>
 </div>
 
+<div class="modal" id="usersModal">
+  <div class="modal-box">
+    <div class="modal-head">
+      <h3>لوحة المستخدمين 👥</h3>
+      <button class="icon-btn" data-close="usersModal">✕</button>
+    </div>
+    <p class="muted small">المدرب المساعد بيساعدك في اللعيبة والحضور والاشتراكات — مش بيشوف الفلوس ولا الإعدادات، وبيفتح الموقع بحسابه هو.</p>
+    <div id="usersList"></div>
+    <h3 class="form-sec" style="margin-top:14px">➕ ضيف مدرب مساعد</h3>
+    <div class="form-row">
+      <label>اسم المستخدم<input id="uNewUser" dir="ltr" style="text-align:left" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="بالإنجليزي أحسن — مثلاً: coach-ahmed"></label>
+      <label>كلمة السر<input id="uNewPass" type="password" dir="ltr" style="text-align:left" autocomplete="new-password" placeholder="4 حروف على الأقل"></label>
+    </div>
+    <button class="btn btn-primary btn-block" id="uAddBtn">ضيف الحساب</button>
+    <p class="muted small" id="uMsg"></p>
+    <p class="muted small">المدرب يفتح الموقع ويكتب الاسم والكلمة دول في شاشة الاتصال — هيسجل دخول بحسابه هو ومش هيشوف الفلوس.</p>
+    <div id="uResetArea" style="display:none">
+      <h3 class="form-sec" style="margin-top:14px">🔑 تصفير كلمة سر: <span id="uResetName"></span></h3>
+      <label>كلمة السر الجديدة<input id="uResetPass" type="password" dir="ltr" style="text-align:left" autocomplete="new-password"></label>
+      <button class="btn btn-primary btn-block" id="uResetBtn">احفظ الكلمة الجديدة</button>
+      <button class="btn-link" id="uResetCancel">إلغاء</button>
+    </div>
+  </div>
+</div>
+
 <div id="connectGate">
   <div class="login-box" id="connectBox">
     <div class="login-logo-wrap"><img src="icons/icon.png" class="login-logo" alt="Capitano"></div>
