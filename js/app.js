@@ -1668,6 +1668,7 @@ function renderAll() {
 function init() {
   const now = new Date();
   $('todayLabel').textContent = DAYS_AR[now.getDay()] + ' ' + now.getDate() + ' ' + MONTHS_AR[now.getMonth()];
+  if ($('topLogoutBtn')) $('topLogoutBtn').addEventListener('click', logoutFromSite);
   document.querySelectorAll('.bottom-nav button').forEach(b => b.addEventListener('click', () => switchTab(b.dataset.tab)));
   $('reportMonth').value = monthStr();
   $('attDate').value = todayStr();
@@ -1746,6 +1747,12 @@ function applyRoleUI() {
   document.querySelectorAll('[data-tab="settings"], [data-tab="reports"]').forEach(b => {
     if (b) b.style.display = coach ? 'none' : '';
   });
+  updateTopLogoutBtn();
+}
+
+function updateTopLogoutBtn() {
+  const b = $('topLogoutBtn');
+  if (b) b.classList.toggle('show', syncOn());
 }
 
 function syncPush() {
@@ -2031,12 +2038,21 @@ function bindConnectGate() {
   $('cPass').addEventListener('keydown', e => { if (e.key === 'Enter') $('cConnectBtn').click(); });
 }
 
-function logoutFromSite() {
-  fetch(location.origin + '/api/logout', { method: 'POST' }).catch(() => {});
+async function logoutFromSite() {
+  const btn = $('topLogoutBtn');
+  if (btn) btn.disabled = true;
+  // لو فيه تعديل لسه متجدول يوصل للسيرفر، ندفعه الأول عشان الخروج ما يضيّعش شغل
+  if (syncPushTimer) {
+    clearTimeout(syncPushTimer);
+    syncPushTimer = null;
+    try { await syncPush(); } catch (e) {}
+  }
   try { if (syncEs) syncEs.close(); } catch (e) {}
   syncEs = null;
+  try { await fetch(location.origin + '/api/logout', { method: 'POST' }); } catch (e) {}
   syncCfg = null;
   syncSaveCfg();
+  updateTopLogoutBtn();
   toast('بتخرج من الموقع...');
   setTimeout(() => location.reload(), 300);
 }
@@ -2059,7 +2075,7 @@ function renderSyncCard() {
         <button class="btn btn-primary btn-sm" id="pwSaveBtn">احفظ</button>
         <p class="muted small" id="pwMsg"></p>
       </div>
-      <button class="btn btn-danger-ghost btn-block" id="gateLogoutBtn">🚪 خروج من الموقع</button>`;
+    `;
     if ($('usersOpenBtn')) $('usersOpenBtn').addEventListener('click', openUsersPanel);
     $('pwToggle').addEventListener('click', () => {
       const a = $('pwArea');
@@ -2079,7 +2095,6 @@ function renderSyncCard() {
         else m.textContent = j.error || 'حصلت مشكلة';
       }).catch(() => { m.textContent = 'مش قادر أوصل للسيرفر'; });
     });
-    $('gateLogoutBtn').addEventListener('click', logoutFromSite);
     return;
   }
   body.innerHTML = `
