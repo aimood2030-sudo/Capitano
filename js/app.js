@@ -1953,7 +1953,7 @@ if ($('uAddBtn')) $('uAddBtn').addEventListener('click', () => {
     method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + syncCfg.token },
     body: JSON.stringify({ username: u, password: p })
   }).then(r => r.json()).then(j => {
-    if (j.ok) { toast('اتضاف الحساب 🥊'); $('uNewUser').value = ''; $('uNewPass').value = ''; $('uMsg').textContent = ''; renderUsersPanel(); }
+    if (j.ok) { toast('اتضاف الحساب 🥊'); $('uNewUser').value = ''; $('uNewPass').value = ''; $('uMsg').textContent = 'اتضاف ✅ — ابعت للمدرب: اسم المستخدم «' + u + '» والكلمة اللي كتبتها (هيسجل بيهم أول ما يفتح الموقع في شاشة الاتصال)'; renderUsersPanel(); }
     else $('uMsg').textContent = j.error || 'حصلت مشكلة';
   }).catch(() => { $('uMsg').textContent = 'مش قادر أوصل للسيرفر'; });
 });

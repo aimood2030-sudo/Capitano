@@ -396,7 +396,7 @@ body.gate-page label input { text-align: left !important; letter-spacing: normal
   <h1>Capitano</h1>
   <p class="login-sub">النظام خاص بالكابتن — الدخول بحسابك</p>
   <div class="login-ropes" aria-hidden="true"><span></span><span></span><span></span></div>
-  <label>اسم المستخدم<input id="gUser" autocomplete="username" dir="ltr" style="text-align:left"></label>
+  <label>اسم المستخدم<input id="gUser" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" dir="ltr" style="text-align:left"></label>
   <label>كلمة السر<input id="gPass" type="password" autocomplete="current-password" dir="ltr" style="text-align:left"></label>
   <label class="check-row"><input type="checkbox" id="gKeep" checked><span>افضلني داخل 30 يوم</span></label>
   <button class="btn btn-primary btn-block" id="gateLoginBtn">🔐 تسجيل الدخول</button>
@@ -499,6 +499,9 @@ async function handle(req, res) {
     if (!acc) {
       fails.push(now);
       loginFails.set(key, fails);
+      // لو الاسم موجود بس بحروف مختلفة (الآيفون بيحرف الاسم بالكابيتاليز) — نقول للنفس الاسم الصح بدل «غلط»
+      const near = db.prepare('SELECT username FROM accounts WHERE lower(username)=lower(?)').get(String(b.username || ''));
+      if (near && near.username !== String(b.username || '')) return sendJSON(res, 401, { error: 'الاسم موجود بس بحروف مختلفة — جرّب بالظبط: «' + near.username + '»' });
       return sendJSON(res, 401, { error: 'اسم المستخدم أو كلمة السر غلط' });
     }
     loginFails.delete(key);

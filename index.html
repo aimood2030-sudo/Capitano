@@ -552,15 +552,16 @@
     </div>
     <p class="muted small">المدرب المساعد بيساعدك في اللعيبة والحضور والاشتراكات — مش بيشوف الفلوس ولا الإعدادات، وبيفتح الموقع بحسابه هو.</p>
     <div id="usersList"></div>
-    <h3 style="margin:14px 0 8px;font-size:.95rem">➕ ضيف مدرب مساعد</h3>
+    <h3 class="form-sec" style="margin-top:14px">➕ ضيف مدرب مساعد</h3>
     <div class="form-row">
-      <label>اسم المستخدم<input id="uNewUser" dir="ltr" style="text-align:left" autocomplete="off"></label>
-      <label>كلمة السر<input id="uNewPass" type="password" dir="ltr" style="text-align:left" autocomplete="new-password"></label>
+      <label>اسم المستخدم<input id="uNewUser" dir="ltr" style="text-align:left" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="بالإنجليزي أحسن — مثلاً: coach-ahmed"></label>
+      <label>كلمة السر<input id="uNewPass" type="password" dir="ltr" style="text-align:left" autocomplete="new-password" placeholder="4 حروف على الأقل"></label>
     </div>
     <button class="btn btn-primary btn-block" id="uAddBtn">ضيف الحساب</button>
     <p class="muted small" id="uMsg"></p>
+    <p class="muted small">المدرب يفتح الموقع ويكتب الاسم والكلمة دول في شاشة الاتصال — هيسجل دخول بحسابه هو ومش هيشوف الفلوس.</p>
     <div id="uResetArea" style="display:none">
-      <h3 style="margin:14px 0 8px;font-size:.95rem">🔑 تصفير كلمة سر: <span id="uResetName"></span></h3>
+      <h3 class="form-sec" style="margin-top:14px">🔑 تصفير كلمة سر: <span id="uResetName"></span></h3>
       <label>كلمة السر الجديدة<input id="uResetPass" type="password" dir="ltr" style="text-align:left" autocomplete="new-password"></label>
       <button class="btn btn-primary btn-block" id="uResetBtn">احفظ الكلمة الجديدة</button>
       <button class="btn-link" id="uResetCancel">إلغاء</button>
@@ -572,9 +573,9 @@
   <div class="login-box" id="connectBox">
     <div class="login-logo-wrap"><img src="icons/icon.png" class="login-logo" alt="Capitano"></div>
     <h1>اتصال بالسيرفر</h1>
-    <p class="login-sub" id="connectSub">سجل دخول بحسابك — بياناتك هتتخزن على السيرفر وتبقى مشتركة بين كل الأجهزة</p>
+    <p class="login-sub" id="connectSub">سجل دخول بحسابك الموجود (نفس حساب بوابة الموقع) — بياناتك بتتخزن على السيرفر وبتتشاف من كل الأجهزة</p>
     <div class="login-ropes" aria-hidden="true"><span></span><span></span><span></span></div>
-    <label>اسم المستخدم<input type="text" id="cUser" autocomplete="username" dir="ltr" style="text-align:left"></label>
+    <label>اسم المستخدم<input type="text" id="cUser" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" dir="ltr" style="text-align:left"></label>
     <label>كلمة السر<input type="password" id="cPass" autocomplete="current-password" dir="ltr" style="text-align:left"></label>
     <button class="btn btn-primary btn-block" id="cConnectBtn">🔗 اتصال</button>
     <p class="login-error" id="connectMsg"></p>
