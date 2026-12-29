@@ -1679,10 +1679,12 @@ function init() {
   applyRoleUI();
   renderAll();
   switchTab('home');
+  // إلغاء وضع "الشغل المحلي": كل الأجهزة بتتصل بالسيرفر — الأجهزة القديمة اللي كانت متخطاة بتترحّل هنا
+  try { localStorage.removeItem('capitano_gate_optout'); } catch (e) {}
   // ربط تلقائي بعد بوابة السيرفر: تسجيل دخول الموقع بيجهز الجهاز للمزامنة فوراً
   try {
     const g = JSON.parse(localStorage.getItem('capitano_gate_login') || 'null');
-    if (g && g.token && !syncOn() && !localStorage.getItem('capitano_gate_optout')) {
+    if (g && g.token && !syncOn()) {
       syncCfg = { url: location.protocol.startsWith('http') ? location.origin : '', username: g.username, token: g.token, role: g.role, lastSync: null };
       syncSaveCfg();
       localStorage.removeItem('capitano_gate_login');
@@ -1691,8 +1693,8 @@ function init() {
   } catch (e) {}
   if (syncOn()) {
     syncPull(true).then(() => { syncListen(); renderSyncCard(); });
-  } else if (location.protocol.startsWith('http') && !localStorage.getItem('capitano_gate_optout')) {
-    // أول جهاز مش متصل: لو السيرفر موجود نطلب الاتصال (بيانات مشتركة للكل)
+  } else if (location.protocol.startsWith('http')) {
+    // أي جهاز مش متصل: لو السيرفر موجود نطلب الاتصال — البيانات مشتركة بين كل الأجهزة (مفيش شغل محلي)
     probeServer().then(h => { if (h) showConnectGate(''); });
   }
   bindConnectGate();
@@ -1782,6 +1784,28 @@ function scheduleSync() {
   syncPushTimer = setTimeout(() => { syncPushTimer = null; syncPush(); }, 1200);
 }
 
+function mergeLocalIntoServer(srv) {
+  // أول اتصال لجهاز عليه شغل محلي: ندمج اللي هنا ومش موجود على السيرفر — مفيش حاجة بتضيع
+  srv.parentLinks = srv.parentLinks || {};
+  srv.attendance = srv.attendance || {};
+  const locIds = new Set(srv.locations.map(l => l.id));
+  (db.locations || []).forEach(l => { if (!locIds.has(l.id)) { srv.locations.push(l); locIds.add(l.id); } });
+  const playerIds = new Set(srv.players.map(p => p.id));
+  (db.players || []).forEach(p => {
+    if (playerIds.has(p.id)) return;
+    if (p.locId && !locIds.has(p.locId) && srv.locations.length) p.locId = srv.locations[0].id;
+    srv.players.push(p);
+    playerIds.add(p.id);
+    if (db.parentLinks && db.parentLinks[p.id] && !srv.parentLinks[p.id]) srv.parentLinks[p.id] = db.parentLinks[p.id];
+  });
+  const subIds = new Set(srv.subs.map(s => s.id));
+  (db.subs || []).forEach(s => { if (!subIds.has(s.id) && playerIds.has(s.playerId)) { srv.subs.push(s); subIds.add(s.id); } });
+  const expIds = new Set(srv.expenses.map(x => x.id));
+  (db.expenses || []).forEach(x => { if (!expIds.has(x.id)) { srv.expenses.push(x); expIds.add(x.id); } });
+  Object.keys(db.attendance || {}).forEach(d => { srv.attendance[d] = Object.assign(srv.attendance[d] || {}, db.attendance[d]); });
+  return srv;
+}
+
 function syncPull(silent) {
   if (!syncOn() || syncPulling) return Promise.resolve();
   syncPulling = true;
@@ -1807,12 +1831,22 @@ function syncPull(silent) {
         return;
       }
       if ((db._rev || 0) < j.rev) {
-        db = j.data;
-        db.parentLinks = db.parentLinks || {};
-        db._rev = j.rev;
-        saveDB({ skipSync: true });
-        renderAll();
-        if (!silent) toast('اتحدّثت البيانات من السحابة ☁️');
+        if (!db._rev && (db.players || []).length && (j.data.players || []).length) {
+          // أول اتصال لجهاز عليه شغل محلي — ندمج بدل ما نطمس، وبعدها ندفع الدمج للسيرفر
+          j.data.parentLinks = j.data.parentLinks || {};
+          db = mergeLocalIntoServer(j.data);
+          db._rev = j.rev;
+          saveDB({ skipSync: true });
+          renderAll();
+          syncPush();
+        } else {
+          db = j.data;
+          db.parentLinks = db.parentLinks || {};
+          db._rev = j.rev;
+          saveDB({ skipSync: true });
+          renderAll();
+          if (!silent) toast('اتحدّثت البيانات من السحابة ☁️');
+        }
       } else if ((db._rev || 0) > j.rev) {
         syncPush(); return; // الجهاز ده أحدث — يدفع نسخته
       }
@@ -1998,12 +2032,6 @@ function bindConnectGate() {
     }
   });
   $('cPass').addEventListener('keydown', e => { if (e.key === 'Enter') $('cConnectBtn').click(); });
-  $('cSkipBtn').addEventListener('click', () => {
-    // شغل محلي: من غير سيرفر — يقدر يتصل في أي وقت من الإعدادات
-    localStorage.setItem('capitano_gate_optout', '1');
-    hideConnectGate();
-    toast('شغل محلي — بتقدر تتصل من الإعدادات في أي وقت');
-  });
 }
 
 function logoutFromSite() {
@@ -2059,12 +2087,9 @@ function renderSyncCard() {
   }
   body.innerHTML = `
     <div class="sync-status"><span class="sync-dot"></span> الجهاز مش متصل بالسيرفر</div>
-    <p class="muted small">شغال محلي على الجهاز ده بس وبياناتك هنا. عشان تزامن بين تليفوناتك: سجل دخول بحسابك — هيتصل ويستنسخ تلقائياً.</p>
-    <button class="btn btn-primary btn-block" id="reloginBtn">🔐 دخول / إعادة الاتصال</button>`;
-  $('reloginBtn').addEventListener('click', () => {
-    localStorage.removeItem('capitano_gate_optout');
-    location.reload();
-  });
+    <p class="muted small">البيانات هنا على الجهاز ده بس ومش هتتشاف من تليفوناتك التانية. اتصل بالسيرفر عشان بياناتك تتخزن هناك وتتشاف من كل الأجهزة.</p>
+    <button class="btn btn-primary btn-block" id="reloginBtn">🔗 اتصال بالسيرفر</button>`;
+  $('reloginBtn').addEventListener('click', () => showConnectGate(''));
 }
 
 /* ================= قفل التطبيق برمز دخول ================= */
