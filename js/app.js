@@ -200,7 +200,6 @@ function renderBriefing() {
 
 /* ================= الرئيسية ================= */
 function renderHome() {
-  renderBackupRemind();
   if ($('helloSub')) $('helloSub').textContent = DAYS_AR[new Date().getDay()] + ' ' + new Date().getDate() + ' ' + MONTHS_AR[new Date().getMonth()] + ' — ده وضع شغلك النهارده';
   renderBriefing();
   const today = todayStr(), m = monthStr();
@@ -323,24 +322,6 @@ function renderTodayTrainings() {
     $('attLoc').value = b.dataset.attgo;
     renderAttBody();
   }));
-}
-
-/* ---------- تذكير النسخة الاحتياطية ---------- */
-function renderBackupRemind() {
-  const el = $('backupRemind');
-  if (!el) return;
-  const last = localStorage.getItem('capitano_last_backup');
-  const dismissed = localStorage.getItem('capitano_backup_dismissed');
-  const days = last ? daysBetween(last, todayStr()) : null;
-  const need = !last || days >= 7;
-  if (need && dismissed !== todayStr()) {
-    $('backupMsg').textContent = last
-      ? '🔒 آخر نسخة احتياطية كانت من ' + days + ' يوم. نزّل نسخة دلوقتي عشان بياناتك تبقى في أمان.'
-      : '🔒 بياناتك على الجهاز ده بس — نزّل نسخة احتياطية دلوقتي عشان متضيعش.';
-    el.style.display = 'block';
-  } else {
-    el.style.display = 'none';
-  }
 }
 
 function locPriceLine(l) {
@@ -1561,8 +1542,6 @@ function exportData() {
   a.download = 'capitano-backup-' + todayStr() + '.json';
   a.click();
   URL.revokeObjectURL(a.href);
-  localStorage.setItem('capitano_last_backup', todayStr());
-  renderBackupRemind();
   toast('اتنزلت النسخة الاحتياطية ⬇️');
 }
 
@@ -1604,57 +1583,6 @@ $('wipeBtn').addEventListener('click', () => {
   });
 });
 
-/* ================= بيانات تجريبية ================= */
-$('sampleBtn').addEventListener('click', () => {
-  askConfirm('بيانات تجريبية', 'هتتضاف أماكن ولعيبة واشتراكات وحضور ومصاريف تجريبية للتجربة (وهتفضل مع بياناتك). متأكد؟', () => {
-    const l1 = uid(), l2 = uid();
-    const today = todayStr();
-    db.locations.push(
-      { id: l1, name: 'صالة النجوم', address: 'شارع الشهيد', priceKids: 250, priceAdults: 350, days: ['السبت', 'الثلاثاء'], time: '18:00', notes: '' },
-      { id: l2, name: 'نادي الشباب', address: 'كورنيش دمياط', priceKids: 200, priceAdults: 300, days: ['الأحد', 'الأربعاء'], time: '19:00', notes: '' }
-    );
-    const mkP = (name, phone, g, age, w, nid, guard, loc, extra) => {
-      const p = Object.assign({ id: uid(), name, phone, gender: g, age, weight: w, nationalId: nid, guardian: guard, locId: loc, category: +age <= KIDS_MAX_AGE ? 'kids' : 'adults', notes: '', createdAt: today }, extra || {});
-      if (w) p.weights = [{ date: today, kg: w }];
-      db.players.push(p);
-      return p;
-    };
-    const p1 = mkP('أحمد سامي', '01012345678', 'ذكر', 17, 58, '30201012301543', '01098765432', l1, {
-      belts: [{ belt: 'أخضر', date: addDays(today, -90), note: '' }],
-      weights: [{ date: addDays(today, -60), kg: 57 }, { date: addDays(today, -30), kg: 57.5 }, { date: addDays(today, -7), kg: 58 }]
-    });
-    const p2 = mkP('محمود عادل', '01123456789', 'ذكر', 21, 70, '30005122301687', '01234567890', l1);
-    const p3 = mkP('يوسف النجار', '01234567890', 'ذكر', 15, 48, '', '01055544433', l2, {
-      belts: [{ belt: 'أصفر', date: addDays(today, -30), note: 'امتحان النادي' }]
-    });
-    const p4 = mkP('سلمى حسن', '01098761234', 'أنثى', 14, 52, '', '01144455566', l2);
-    const p5 = mkP('كريم مصطفى', '01555667788', 'ذكر', 25, 75, '29903052301998', '', l1);
-    const mkS = (p, months, start, price, paid, paidAmount) => {
-      const s = { id: uid(), playerId: p.id, months, start, end: addMonths(start, months), price, paid, paidAmount: paidAmount || 0, payments: paidAmount ? [{ date: start, amount: paidAmount }] : [] };
-      db.subs.push(s);
-      return s;
-    };
-    mkS(p1, 1, addDays(today, -25), 350, true);
-    mkS(p2, 3, addDays(today, -5), 1050, false, 300); // دفعة جزئية → مديونية 750
-    mkS(p3, 1, addDays(today, -3), 200, true);
-    mkS(p4, 1, addDays(today, -2), 200, true);
-    mkS(p5, 1, addDays(today, -80), 350, true); // منتهي
-    db.expenses.push(
-      { id: uid(), locId: l1, month: monthStr(), amount: 1500, label: 'إيجار صالة النجوم', date: monthStr() + '-01' },
-      { id: uid(), locId: l2, month: monthStr(), amount: 1200, label: 'إيجار نادي الشباب', date: monthStr() + '-01' }
-    );
-    [1, 3, 5].forEach(back => {
-      const d = addDays(today, -back);
-      db.attendance[d] = {};
-      db.attendance[d][l1] = { [p1.id]: 'present', [p2.id]: 'present', [p5.id]: 'absent' };
-      db.attendance[d][l2] = { [p3.id]: 'present', [p4.id]: back === 3 ? 'absent' : 'present' };
-    });
-    saveDB();
-    renderAll();
-    toast('اتسجلت البيانات التجريبية 🥊');
-  });
-});
-
 /* ================= عام ================= */
 function renderAll() {
   renderHome();
@@ -1678,7 +1606,6 @@ function init() {
   $('reportMonth').value = monthStr();
   $('attDate').value = todayStr();
   cleanupLegacyCloud();
-  initSettingsExtras();
   applyRoleUI();
   renderAll();
   switchTab('home');
@@ -2128,15 +2055,6 @@ function cleanupLegacyCloud() {
   // (كان موجود في القايمة دي بالغلط وبيمسح اتصال الجهاز مع كل فتح للتطبيق)
   ['capitano_last_sync', 'capitano_last_change'].forEach(k => {
     try { localStorage.removeItem(k); } catch (e) {}
-  });
-}
-
-function initSettingsExtras() {
-  // تذكير النسخة الاحتياطية (القفل برمز الجهاز اتشال — الحماية بحساب السيرفر)
-  if ($('backupNowBtn')) $('backupNowBtn').addEventListener('click', exportData);
-  if ($('backupDismissBtn')) $('backupDismissBtn').addEventListener('click', () => {
-    localStorage.setItem('capitano_backup_dismissed', todayStr());
-    $('backupRemind').style.display = 'none';
   });
 }
 

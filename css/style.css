@@ -436,11 +436,6 @@ h3 { font-size: 1.02rem; font-weight: 800; }
   font-size: .75rem; font-weight: 800;
 }
 
-/* ===== تنبيه النسخة الاحتياطية ===== */
-.remind-card { border-color: var(--orange); margin-bottom: 12px; }
-.remind-card p { font-weight: 700; font-size: .88rem; color: var(--orange); }
-.remind-card .btn-row { margin-top: 6px; }
-
 /* ===== رسم اتجاه الإيراد ===== */
 .trend-svg { width: 100%; height: auto; color: var(--text); display: block; }
 
