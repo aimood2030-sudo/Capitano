@@ -1672,10 +1672,7 @@ function init() {
   $('reportMonth').value = monthStr();
   $('attDate').value = todayStr();
   cleanupLegacyCloud();
-  if ($('setupBtn') && $('loginGate')) {
-    initAuthUI();
-    applyGate();
-  }
+  initSettingsExtras();
   applyRoleUI();
   renderAll();
   switchTab('home');
@@ -2092,196 +2089,21 @@ function renderSyncCard() {
   $('reloginBtn').addEventListener('click', () => showConnectGate(''));
 }
 
-/* ================= قفل التطبيق برمز دخول ================= */
-const AUTH_KEY = 'capitano_auth_v1';
-const KEEP_KEY = 'capitano_keep_login';
-const SESSION_KEY = 'capitano_unlocked';
-// القفل التلقائي بعد 5 دقايق من عدم الاستخدام (قابل للضبط للاختبار)
-const AUTO_LOCK_MS = +(localStorage.getItem('capitano_auto_lock_ms')) || 5 * 60 * 1000;
-const AUTO_LOCK_TICK = +(localStorage.getItem('capitano_auto_lock_tick')) || 30000;
-let lastActivity = Date.now();
-let autoLocked = false;
-
-function authCfg() { try { return JSON.parse(localStorage.getItem(AUTH_KEY)); } catch (e) { return null; } }
-function isUnlocked() {
-  try { return localStorage.getItem(KEEP_KEY) === '1' || sessionStorage.getItem(SESSION_KEY) === '1'; }
-  catch (e) { return false; }
-}
-
-const te = new TextEncoder();
-function b64(bytes) {
-  let bin = '';
-  for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
-  return btoa(bin);
-}
-function u8(str) { return Uint8Array.from(atob(str), c => c.charCodeAt(0)); }
-
-async function pinHash(pin, saltB64, algo) {
-  const salt = u8(saltB64);
-  if (typeof crypto !== 'undefined' && crypto.subtle && algo !== 'weak') {
-    const km = await crypto.subtle.importKey('raw', te.encode(pin), 'PBKDF2', false, ['deriveBits']);
-    const bits = await crypto.subtle.deriveBits({ name: 'PBKDF2', salt, iterations: 60000, hash: 'SHA-256' }, km, 256);
-    return { algo: 'pbkdf2', hash: b64(new Uint8Array(bits)) };
-  }
-  let h1 = 5381, h2 = 52711;
-  const str = saltB64 + ':' + pin;
-  for (let i = 0; i < str.length; i++) {
-    const c = str.charCodeAt(i);
-    h1 = ((h1 * 33) ^ c) >>> 0;
-    h2 = ((h2 * 31) ^ c) >>> 0;
-  }
-  return { algo: 'weak', hash: 'w' + h1.toString(36) + h2.toString(36) };
-}
-
-let resetArm = false;
-function authErr(msg) {
-  $('loginError').textContent = msg;
-  const box = $('loginBox');
-  box.classList.remove('shake');
-  void box.offsetWidth;
-  box.classList.add('shake');
-}
-
-function applyGate() {
-  const auth = authCfg();
-  const gate = $('loginGate');
-  $('loginError').textContent = '';
-  $('forgotArea').style.display = 'none';
-  resetArm = false;
-  $('resetBtn').textContent = 'مسح كل البيانات وإعادة التعيين';
-  if (auth && (!isUnlocked() || autoLocked)) {
-    $('loginSetup').style.display = 'none';
-    $('loginUnlock').style.display = 'block';
-    $('hintShow').textContent = auth.hint ? 'تلميح: ' + auth.hint : '';
-    $('pinInput').value = '';
-    gate.classList.add('show');
-    return true;
-  }
-  if (!auth) {
-    $('loginUnlock').style.display = 'none';
-    $('loginSetup').style.display = 'block';
-    $('newPin').value = '';
-    $('newPin2').value = '';
-    $('pinHint').value = '';
-    gate.classList.add('show');
-    return true;
-  }
-  gate.classList.remove('show');
-  return false;
-}
-
-async function doSetup() {
-  const p1 = $('newPin').value, p2 = $('newPin2').value;
-  if (!p1 || p1.length < 4) return authErr('الرمز لازم 4 حروف على الأقل');
-  if (p1 !== p2) return authErr('الرمزين مش متطابقين');
-  const salt = b64(crypto.getRandomValues(new Uint8Array(16)));
-  const { algo, hash } = await pinHash(p1, salt);
-  const keep = $('keepLogin').checked;
-  localStorage.setItem(AUTH_KEY, JSON.stringify({ salt, algo, hash, hint: $('pinHint').value.trim() }));
-  if (keep) localStorage.setItem(KEEP_KEY, '1'); else localStorage.removeItem(KEEP_KEY);
-  sessionStorage.setItem(SESSION_KEY, '1');
-  autoLocked = false;
-  applyGate();
-  toast('اتفعّل رمز الدخول 🔒');
-}
-
-async function doUnlock() {
-  const auth = authCfg();
-  if (!auth) return applyGate();
-  const pin = $('pinInput').value;
-  if (!pin) return authErr('اكتب رمز الدخول الأول');
-  const { algo, hash } = await pinHash(pin, auth.salt, auth.algo);
-  if (hash !== auth.hash) { authErr('الرمز غلط — جرب تاني أو استخدم التلميح'); return; }
-  if ($('keepLogin2').checked) localStorage.setItem(KEEP_KEY, '1'); else localStorage.removeItem(KEEP_KEY);
-  sessionStorage.setItem(SESSION_KEY, '1');
-  autoLocked = false;
-  applyGate();
-}
-
-function lockNow() {
-  if (!authCfg()) return;
-  sessionStorage.removeItem(SESSION_KEY);
-  localStorage.removeItem(KEEP_KEY);
-  autoLocked = false;
-  applyGate();
-}
-
-function autoLockNow() {
-  // قفل تلقائي: بيسيب خيار "افضلني مسجل" زي ما هو، بس بيقفل الجلسة الحالية
-  autoLocked = true;
-  applyGate();
-}
-
-function doReset() {
-  if (!resetArm) {
-    resetArm = true;
-    $('resetBtn').textContent = '⚠️ متأكد؟ اضغط تاني للمسح النهائي';
-    return;
-  }
-  localStorage.removeItem(DB_KEY);
-  localStorage.removeItem(AUTH_KEY);
-  localStorage.removeItem(KEEP_KEY);
-  sessionStorage.removeItem(SESSION_KEY);
-  db = { locations: [], players: [], subs: [], attendance: {}, expenses: [] };
-  saveDB();
-  renderAll();
-  applyGate();
-  toast('اتعاد التعيين — اعمل رمز جديد');
-}
-
-async function doChangePin() {
-  const auth = authCfg();
-  if (!auth) return;
-  const cur = $('curPin').value, n1 = $('newPinC').value, n2 = $('newPinC2').value;
-  if (!cur) { toast('اكتب الرمز الحالي الأول'); return; }
-  const curH = await pinHash(cur, auth.salt, auth.algo);
-  if (curH.hash !== auth.hash) { toast('الرمز الحالي غلط ⚠️'); return; }
-  if (!n1 || n1.length < 4) { toast('الرمز الجديد لازم 4 حروف على الأقل'); return; }
-  if (n1 !== n2) { toast('الرمزين الجداد مش متطابقين'); return; }
-  const salt = b64(crypto.getRandomValues(new Uint8Array(16)));
-  const { algo, hash } = await pinHash(n1, salt);
-  localStorage.setItem(AUTH_KEY, JSON.stringify({ salt, algo, hash, hint: auth.hint }));
-  $('curPin').value = '';
-  $('newPinC').value = '';
-  $('newPinC2').value = '';
-  toast('اتغير رمز الدخول ✅');
-}
-
 function cleanupLegacyCloud() {
-  ['capitano_sync_v1', 'capitano_last_sync', 'capitano_last_change'].forEach(k => {
+  // ملاحظة مهمة: مفتاح capitano_sync_v1 ده إعدادات الاتصال الحالية — ممنوع نمسحه هنا!
+  // (كان موجود في القايمة دي بالغلط وبيمسح اتصال الجهاز مع كل فتح للتطبيق)
+  ['capitano_last_sync', 'capitano_last_change'].forEach(k => {
     try { localStorage.removeItem(k); } catch (e) {}
   });
 }
 
-function initAuthUI() {
-  $('setupBtn').addEventListener('click', doSetup);
-  $('unlockBtn').addEventListener('click', doUnlock);
-  $('pinInput').addEventListener('keydown', e => { if (e.key === 'Enter') doUnlock(); });
-  $('newPin').addEventListener('keydown', e => { if (e.key === 'Enter') doSetup(); });
-  $('newPin2').addEventListener('keydown', e => { if (e.key === 'Enter') doSetup(); });
-  $('forgotBtn').addEventListener('click', () => {
-    const a = $('forgotArea');
-    a.style.display = a.style.display === 'none' ? 'block' : 'none';
-  });
-  $('resetBtn').addEventListener('click', doReset);
-  $('lockBtn').addEventListener('click', lockNow);
-  $('lockNowBtn').addEventListener('click', lockNow);
-  $('changePinBtn').addEventListener('click', doChangePin);
-  // تذكير النسخة الاحتياطية
+function initSettingsExtras() {
+  // تذكير النسخة الاحتياطية (القفل برمز الجهاز اتشال — الحماية بحساب السيرفر)
   if ($('backupNowBtn')) $('backupNowBtn').addEventListener('click', exportData);
   if ($('backupDismissBtn')) $('backupDismissBtn').addEventListener('click', () => {
     localStorage.setItem('capitano_backup_dismissed', todayStr());
     $('backupRemind').style.display = 'none';
   });
-  // القفل التلقائي: نشاط المستخدم بيحدّث العدّاد
-  ['click', 'touchstart', 'keydown'].forEach(evt =>
-    document.addEventListener(evt, () => { lastActivity = Date.now(); }, { passive: true })
-  );
-  setInterval(() => {
-    if (!authCfg()) return;
-    if ($('loginGate').classList.contains('show')) return;
-    if (Date.now() - lastActivity > AUTO_LOCK_MS) autoLockNow();
-  }, AUTO_LOCK_TICK);
 }
 
 init();

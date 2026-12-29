@@ -30,7 +30,6 @@
   </div>
   <div class="row" style="gap:8px">
       <div class="today" id="todayLabel"></div>
-      <button class="icon-btn" id="lockBtn" aria-label="قفل التطبيق">🔒</button>
     </div>
 </header>
 
@@ -129,26 +128,6 @@
 
   <!-- ===== الإعدادات ===== -->
   <section id="tab-settings" class="tab">
-<h2 class="section-title">الأمان</h2>
-    <div class="card sec-card">
-      <div class="row between" style="margin-bottom:10px">
-        <p style="font-weight:700">التطبيق محمي برمز دخول 🔒</p>
-        <button class="btn btn-ghost btn-sm" id="lockNowBtn">قفل دلوقتي</button>
-      </div>
-      <label>الرمز الحالي
-        <input type="password" id="curPin" autocomplete="current-password">
-      </label>
-      <div class="form-row">
-        <label>الرمز الجديد
-          <input type="password" id="newPinC" autocomplete="new-password">
-        </label>
-        <label>كرر الجديد
-          <input type="password" id="newPinC2" autocomplete="new-password">
-        </label>
-      </div>
-      <button class="btn btn-ghost btn-block" id="changePinBtn">تغيير رمز الدخول</button>
-    </div>
-
     <h2 class="section-title">نسخة ملف احتياطية</h2>
     <div class="card backup-card">
       <p class="muted">بياناتك محفوظة على تليفونك. نزّل نسخة احتياطية من وقت للتاني عشان متضيعش.</p>
@@ -489,82 +468,6 @@
     <div class="btn-row">
       <button class="btn btn-danger" id="confirmYes">تأكيد</button>
       <button class="btn btn-ghost" data-close="confirmModal">إلغاء</button>
-    </div>
-  </div>
-</div>
-
-<!-- ===== شاشة الدخول ===== -->
-<div id="loginGate">
-  <div class="gate-glow g1" aria-hidden="true"></div>
-  <div class="gate-glow g2" aria-hidden="true"></div>
-  <div class="gate-ropes" aria-hidden="true"><span></span><span></span><span></span></div>
-  <div class="login-box" id="loginBox">
-    <div class="login-logo-wrap"><img src="icons/icon.png" class="login-logo" alt="Capitano"></div>
-    <h1>Capitano</h1>
-    <p class="login-sub">إدارة لعيبة الكيك بوكسينج</p>
-    <div class="login-ropes" aria-hidden="true"><span></span><span></span><span></span></div>
-
-    <div id="loginSetup" style="display:none">
-      <p class="login-sub">اعمل رمز دخول عشان محدش يفتح التطبيق غيرك</p>
-      <label>رمز الدخول
-        <input type="password" id="newPin" autocomplete="new-password">
-      </label>
-      <label>كرر الرمز
-        <input type="password" id="newPin2" autocomplete="new-password">
-      </label>
-      <label>تلميح يساعدك تفتكره (بيظهر لو نسيت)
-        <input type="text" id="pinHint" placeholder="مثلاً: رقم تليفون بيتك؟">
-      </label>
-      <label class="check-row">
-        <input type="checkbox" id="keepLogin" checked>
-        <span>افضلني مسجل على الجهاز ده</span>
-      </label>
-      <button class="btn btn-primary btn-block" id="setupBtn">تفعيل رمز الدخول</button>
-    </div>
-
-    <div id="loginUnlock" style="display:none">
-      <label>رمز الدخول
-        <input type="password" id="pinInput" autocomplete="current-password">
-      </label>
-      <p class="muted small" id="hintShow"></p>
-      <label class="check-row">
-        <input type="checkbox" id="keepLogin2" checked>
-        <span>افضلني مسجل على الجهاز ده</span>
-      </label>
-      <button class="btn btn-primary btn-block" id="unlockBtn">دخول</button>
-      <button class="btn-link" id="forgotBtn">نسيت الرمز؟</button>
-      <div id="forgotArea" style="display:none">
-        <p class="small" style="color:var(--orange);margin:10px 0">⚠️ إعادة التعيين بتمسح كل البيانات (لعيبة، اشتراكات، حضور). نزّل نسخة احتياطية الأول لو متاحة.</p>
-        <button class="btn btn-danger btn-block" id="resetBtn">مسح كل البيانات وإعادة التعيين</button>
-      </div>
-    </div>
-    <p class="login-foot">🥊 خاص بالكابتن — بيفتح على تليفونك بس</p>
-
-    <p id="loginError" class="login-error"></p>
-  </div>
-</div>
-
-<div class="modal" id="usersModal">
-  <div class="modal-box">
-    <div class="modal-head">
-      <h3>لوحة المستخدمين 👥</h3>
-      <button class="icon-btn" data-close="usersModal">✕</button>
-    </div>
-    <p class="muted small">المدرب المساعد بيساعدك في اللعيبة والحضور والاشتراكات — مش بيشوف الفلوس ولا الإعدادات، وبيفتح الموقع بحسابه هو.</p>
-    <div id="usersList"></div>
-    <h3 class="form-sec" style="margin-top:14px">➕ ضيف مدرب مساعد</h3>
-    <div class="form-row">
-      <label>اسم المستخدم<input id="uNewUser" dir="ltr" style="text-align:left" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="بالإنجليزي أحسن — مثلاً: coach-ahmed"></label>
-      <label>كلمة السر<input id="uNewPass" type="password" dir="ltr" style="text-align:left" autocomplete="new-password" placeholder="4 حروف على الأقل"></label>
-    </div>
-    <button class="btn btn-primary btn-block" id="uAddBtn">ضيف الحساب</button>
-    <p class="muted small" id="uMsg"></p>
-    <p class="muted small">المدرب يفتح الموقع ويكتب الاسم والكلمة دول في شاشة الاتصال — هيسجل دخول بحسابه هو ومش هيشوف الفلوس.</p>
-    <div id="uResetArea" style="display:none">
-      <h3 class="form-sec" style="margin-top:14px">🔑 تصفير كلمة سر: <span id="uResetName"></span></h3>
-      <label>كلمة السر الجديدة<input id="uResetPass" type="password" dir="ltr" style="text-align:left" autocomplete="new-password"></label>
-      <button class="btn btn-primary btn-block" id="uResetBtn">احفظ الكلمة الجديدة</button>
-      <button class="btn-link" id="uResetCancel">إلغاء</button>
     </div>
   </div>
 </div>

@@ -1,5 +1,5 @@
 /* Capitano — Service Worker للعمل بدون إنترنت */
-const CACHE = 'capitano-v23';
+const CACHE = 'capitano-v24';
 const ASSETS = [
   './',
   'index.html',
