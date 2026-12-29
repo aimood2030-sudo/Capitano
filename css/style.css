@@ -58,6 +58,7 @@ a { color: inherit; text-decoration: none; }
 .logout-btn.show { display: inline-flex; }
 .logout-btn:active { transform: scale(.95); background: rgba(231, 76, 60, .2); }
 .logout-btn:disabled { opacity: .55; }
+.logout-btn.busy { opacity: .8; pointer-events: none; }
 @media (max-width: 390px) {
   .topbar { gap: 8px; }
   .brand { gap: 9px; min-width: 0; }

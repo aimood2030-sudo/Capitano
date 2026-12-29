@@ -1669,6 +1669,11 @@ function init() {
   const now = new Date();
   $('todayLabel').textContent = DAYS_AR[now.getDay()] + ' ' + now.getDate() + ' ' + MONTHS_AR[now.getMonth()];
   if ($('topLogoutBtn')) $('topLogoutBtn').addEventListener('click', logoutFromSite);
+  // ربط احتياطي بالتفويض: لو حصل أي اختلاف في النسخ المحملة يفضل الضغط يوصل للدالة
+  document.addEventListener('click', e => {
+    const t = e.target;
+    if (t && t.closest && t.closest('#topLogoutBtn')) logoutFromSite();
+  });
   document.querySelectorAll('.bottom-nav button').forEach(b => b.addEventListener('click', () => switchTab(b.dataset.tab)));
   $('reportMonth').value = monthStr();
   $('attDate').value = todayStr();
@@ -1714,6 +1719,7 @@ const SYNC_KEY = 'capitano_sync_v1';
 let syncCfg = null;
 try { syncCfg = JSON.parse(localStorage.getItem(SYNC_KEY) || 'null'); } catch (e) { syncCfg = null; }
 let syncPushTimer = null;
+let logoutInProgress = false;
 let syncEs = null;
 let syncPulling = false;
 /* طابور واحد يرقّم السحب والدفع — التشابك بينهم هو اللي كان ممكن يضيّع بيانات */
@@ -2039,22 +2045,35 @@ function bindConnectGate() {
 }
 
 async function logoutFromSite() {
+  if (logoutInProgress) return;
+  logoutInProgress = true;
   const btn = $('topLogoutBtn');
-  if (btn) btn.disabled = true;
-  // لو فيه تعديل لسه متجدول يوصل للسيرفر، ندفعه الأول عشان الخروج ما يضيّعش شغل
+  if (btn) {
+    btn.disabled = true;
+    btn.classList.add('busy');
+    btn.innerHTML = '⏳ <span>جاري…</span>';
+  }
+  const waitMs = ms => new Promise(r => setTimeout(r, ms));
+  // لو فيه تعديل لسه متجدول يوصل للسيرفر، ندفعه الأول عشان الخروج ما يضيّعش شغل —
+  // بمهلة قصيرة عشان الخروج ما يعلّقش لو الشبكة بطيئة
   if (syncPushTimer) {
     clearTimeout(syncPushTimer);
     syncPushTimer = null;
-    try { await syncPush(); } catch (e) {}
+    try { await Promise.race([syncPush(), waitMs(1800)]); } catch (e) {}
   }
   try { if (syncEs) syncEs.close(); } catch (e) {}
   syncEs = null;
-  try { await fetch(location.origin + '/api/logout', { method: 'POST' }); } catch (e) {}
+  try {
+    const req = fetch(location.origin + '/api/logout', { method: 'POST' }).catch(() => {});
+    await Promise.race([req, waitMs(3500)]);
+  } catch (e) {}
   syncCfg = null;
   syncSaveCfg();
   updateTopLogoutBtn();
   toast('بتخرج من الموقع...');
-  setTimeout(() => location.reload(), 300);
+  setTimeout(() => location.reload(), 250);
+  // محاولة تانية لو التحديث الأول ما حصلش على الجهاز
+  setTimeout(() => { try { location.reload(); } catch (e) {} }, 2000);
 }
 
 function renderSyncCard() {

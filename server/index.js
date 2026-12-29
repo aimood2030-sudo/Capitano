@@ -448,7 +448,7 @@ function serveStatic(req, res, urlPath, extraHeaders) {
   fs.readFile(file, (err, buf) => {
     if (err) { res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' }); return res.end('مش موجود'); }
     const ext = path.extname(file).toLowerCase();
-    const noCache = safe === 'index.html' || safe === 'sw.js' || safe === 'manifest.webmanifest';
+    const noCache = safe === 'index.html' || safe === 'sw.js' || safe === 'manifest.webmanifest' || safe.endsWith('.js') || safe.endsWith('.css');
     res.writeHead(200, Object.assign({
       'Content-Type': MIME[ext] || 'application/octet-stream',
       'Cache-Control': noCache ? 'no-cache' : 'public, max-age=86400'
