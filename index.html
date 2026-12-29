@@ -473,20 +473,25 @@
 </div>
 
 <div class="modal" id="usersModal">
-  <div class="modal-box">
+  <div class="modal-box users-modal">
     <div class="modal-head">
-      <h3>لوحة المستخدمين 👥</h3>
-      <button class="icon-btn" data-close="usersModal">✕</button>
+      <div class="um-head">
+        <div class="um-chip">👥</div>
+        <div style="flex:1;min-width:0">
+          <h3 style="margin:0">لوحة المستخدمين</h3>
+          <p class="um-sub">مدربين بيساعدوك في اللعيبة والحضور — من غير فلوس ولا إعدادات</p>
+        </div>
+        <button class="icon-btn" data-close="usersModal">✕</button>
+      </div>
     </div>
-    <p class="muted small">المدرب المساعد بيساعدك في اللعيبة والحضور والاشتراكات — مش بيشوف الفلوس ولا الإعدادات، وبيفتح الموقع بحسابه هو.</p>
-    <h3 class="form-sec">➕ ضيف مدرب مساعد</h3>
-    <div class="form-row">
-      <label>اسم المستخدم<input id="uNewUser" dir="ltr" style="text-align:left" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="بالإنجليزي أحسن — مثلاً: coach-ahmed"></label>
+    <div class="add-card">
+      <div class="add-card-title">➕ ضيف مدرب مساعد</div>
+      <label>اسم المستخدم<input id="uNewUser" dir="ltr" style="text-align:left" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="مثلاً: coach-ahmed"></label>
       <label>كلمة السر<input id="uNewPass" type="password" dir="ltr" style="text-align:left" autocomplete="new-password" placeholder="4 حروف على الأقل"></label>
+      <button class="btn btn-primary btn-block" id="uAddBtn">ضيف الحساب</button>
+      <p class="muted small" id="uMsg"></p>
+      <p class="um-note">💬 المدرب يفتح الموقع ويكتب الاسم والكلمة دول في شاشة الاتصال — هيدخل بحسابه هو ومش هيشوف الفلوس.</p>
     </div>
-    <button class="btn btn-primary btn-block" id="uAddBtn">ضيف الحساب</button>
-    <p class="muted small" id="uMsg"></p>
-    <p class="muted small">المدرب يفتح الموقع ويكتب الاسم والكلمة دول في شاشة الاتصال — هيسجل دخول بحسابه هو ومش هيشوف الفلوس.</p>
     <h3 class="form-sec">👥 الحسابات الموجودة</h3>
     <div id="usersList"></div>
     <div id="uResetArea" style="display:none">

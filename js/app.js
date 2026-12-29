@@ -1910,15 +1910,15 @@ function renderUsersPanel() {
       box.innerHTML = list.map(a => {
         const when = a.createdAt ? new Date(a.createdAt).toLocaleDateString('ar-EG') : '';
         const owner = a.role === 'owner';
-        return `<div class="user-row">
-          <div class="avatar">${esc((a.username || '؟').charAt(0))}</div>
+        return `<div class="user-row ${owner ? 'owner' : ''}">
+          <div class="avatar user-avatar ${owner ? 'owner' : 'coach'}">${esc((a.username || '؟').charAt(0))}</div>
           <div class="user-main">
-            <h3>${esc(a.username)} ${owner ? '<span class="badge orange">👑 المالك</span>' : '<span class="badge blue">🥊 مدرب</span>'}</h3>
-            <div class="pc-meta">${owner ? 'حسابك — بتدخل بيه من بوابة الموقع' : 'اتضاف ' + when}</div>
+            <h3><span class="user-name">${esc(a.username)}</span> ${owner ? '<span class="badge orange">👑 المالك</span>' : '<span class="badge blue">🥊 مدرب مساعد</span>'}</h3>
+            <div class="pc-meta">${owner ? 'حسابك — بتدخل بيه من بوابة الموقع' : 'مدرب مساعد' + (when ? ' • اتضاف ' + when : '')}</div>
           </div>
-          ${owner ? '' : `<div class="pc-actions">
-            <button class="btn btn-ghost btn-sm" data-ureset="${esc(a.username)}">🔑</button>
-            <button class="btn btn-danger-ghost btn-sm" data-udel="${esc(a.username)}">🗑️</button>
+          ${owner ? '' : `<div class="user-actions">
+            <button class="btn btn-ghost" type="button" title="تصفير كلمة السر" aria-label="تصفير كلمة سر ${esc(a.username)}" data-ureset="${esc(a.username)}">🔑</button>
+            <button class="btn btn-danger-ghost" type="button" title="حذف الحساب" aria-label="حذف حساب ${esc(a.username)}" data-udel="${esc(a.username)}">🗑️</button>
           </div>`}
         </div>`;
       }).join('');
